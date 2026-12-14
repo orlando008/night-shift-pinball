@@ -32,6 +32,9 @@ jobs:
     if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     concurrency: workshop-pages
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}${{ github.event.pull_request.number && format('pr/{0}/', github.event.pull_request.number) || '' }}
     permissions:
       contents: write
       pages: write
@@ -85,4 +88,5 @@ jobs:
         with:
           path: site
       - uses: actions/deploy-pages@v4
+        id: deployment
         if: steps.pages.outputs.enabled == 'true'
