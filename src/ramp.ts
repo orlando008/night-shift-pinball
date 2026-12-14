@@ -69,3 +69,16 @@ export function underTrack(x: number, z: number) {
     return Math.abs(dx * s.nx + dz * s.nz) <= s.half && Math.abs(dx * s.nz - dz * s.nx) < 0.005
   })
 }
+
+// Allow full vertical motion around the ramp, including a ball entering or exiting.
+// Compute the footprint once from the same vertices used by the colliders.
+const deck = ramp[0].vertices
+const xs = deck.filter((_, i) => i % 3 === 0)
+const zs = deck.filter((_, i) => i % 3 === 2)
+const left = Math.min(...xs),
+  right = Math.max(...xs)
+const top = Math.min(...zs),
+  bottom = Math.max(...zs)
+export function nearRamp(x: number, z: number, margin: number) {
+  return x > left - margin && x < right + margin && z > top - margin && z < bottom + margin
+}

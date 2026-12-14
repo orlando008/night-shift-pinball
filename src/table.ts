@@ -2,6 +2,7 @@
 export const radius = 0.0135
 export const archZ = -0.27
 export const glass = 0.094
+export const shooterWallX = 0.214
 export const shooterX = 0.239
 export const restZ = 0.352
 export const stroke = 0.075
@@ -26,15 +27,23 @@ for (let i = 0; i <= 64; i++) {
 }
 rail([-0.264, archZ], [-0.264, 0.51])
 rail([0.264, archZ], [0.264, 0.49])
-rail([0.214, archZ], [0.214, 0.49])
-rail([0.214, 0.485], [0.264, 0.485])
+rail([shooterWallX, archZ], [shooterWallX, 0.49])
+rail([shooterWallX, 0.485], [0.264, 0.485])
 // The outside channels bypass the flippers. Each inlane turns toward a pivot.
+export const dividerTips: Point[] = []
+export const tipRadius = 0.0055
+export const returnGuides: Wall[] = []
 export const slings: { face: Wall; back: Point }[] = []
 for (const [i, pivot] of pivots.entries()) {
   const side = i === 0 ? -1 : 1
   const at = (offset: number, z: number): Point => [pivot + side * offset, z]
+  // Round off the flat ends so a slow ball can roll into either lane.
+  dividerTips.push(at(0.0825, 0.18))
   rail(at(0.082, 0.18), at(0.082, 0.51))
-  rail(at(0.082, 0.268), at(0.011, 0.34), 0.012, true)
+  // Carry slow feeds just beyond the crown of the flipper pivot.
+  const guide = { a: at(0.082, 0.268), b: at(0.008, 0.34), thickness: 0.012, rubber: true }
+  returnGuides.push(guide)
+  walls.push(guide)
   const face = { a: at(0.027, 0.125), b: at(-0.041, 0.236), thickness: 0.011, rubber: true }
   const back = at(0.027, 0.253)
   slings.push({ face, back })
@@ -73,7 +82,12 @@ export function heightOf(wall: Wall) {
   return wall.rubber || wall.a[1] > 0.45 ? 0.024 : railHeight
 }
 
-export const gate: Wall = { a: [0.214, archZ], b: [0.255, -0.324], thickness: 0.005, rubber: false }
+export const gate: Wall = {
+  a: [shooterWallX, archZ],
+  b: [0.255, -0.324],
+  thickness: 0.005,
+  rubber: false,
+}
 export const pops: Point[] = [
   [0.035, -0.321],
   [0.141, -0.265],
@@ -98,6 +112,6 @@ export const targetWidth = 0.036
 export const targetDepth = 0.01
 export const targetHeight = 0.033
 // Close off the gap behind the target bank with a sloping rubber guide.
-rail([0.214, -0.112], [0.167, -0.075], 0.01, true)
+rail([shooterWallX, -0.112], [0.167, -0.075], 0.01, true)
 rail([0.167, -0.075], [0.205, 0.067], 0.01)
 rail([-0.15, -0.033], [-0.158, 0.07], 0.01)

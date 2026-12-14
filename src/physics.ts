@@ -1,7 +1,13 @@
-import { underTrack } from './ramp.ts'
+import { underTrack, nearRamp } from './ramp.ts'
 import { Mechanisms } from './mechanisms.ts'
 import R from '@dimforge/rapier3d-compat'
 import {
+  archZ,
+  returnGuides,
+  shooterWallX,
+  dividerTips,
+  tipRadius,
+  railHeight,
   walls,
   slings,
   type Wall,
@@ -67,6 +73,14 @@ export class Machine {
       wallMap.set(wall, c)
       if (wall.rubber) this.rubbers.push(c)
     }
+    for (const [x, z] of dividerTips) {
+      w.createCollider(
+        R.ColliderDesc.cylinder(railHeight / 2, tipRadius)
+          .setTranslation(x, railHeight / 2, z)
+          .setFriction(0.08)
+          .setRestitution(0.34),
+      )
+    }
     this.mechanisms = new Mechanisms(w, wallMap)
     pivots.forEach((x, i) => {
       const side = i === 0 ? 1 : -1
@@ -131,6 +145,13 @@ export class Machine {
   }
 
   canPlace(x: number, z: number) {
+    // A ray can land outside the rails or on a decorative plate with no collider.
+    if (Math.hypot(x, Math.min(0, z - archZ)) > 0.244 || x > shooterWallX || z > 0.48 - radius)
+      return false
+    for (const { a, b } of returnGuides) {
+      const across = (x - a[0]) / (b[0] - a[0])
+      if (across >= 0 && across <= 1 && z > a[1] + across * (b[1] - a[1])) return false
+    }
     const shape = new R.Ball(radius)
     const point = { x, y: radius + 0.0001, z }
     let clear = true
@@ -187,6 +208,7 @@ export class Machine {
     if (this.returning) return
     const p = this.ball.translation()
     const v = this.ball.linvel()
+    this.settle(p, v)
     this.impact = Math.hypot(v.x - this.previousSpeed.x, v.z - this.previousSpeed.z)
     this.previousSpeed = v
     if (p.z > 0.505 || p.y < -0.05 || Math.abs(p.x) > 0.29 || p.z < -0.56) {
@@ -194,6 +216,16 @@ export class Machine {
       this.returning = 180
       this.ball.setEnabled(false)
     }
+  }
+
+  // Correct short vertical kicks from floor penetration after a flipper or rubber hit.
+  // Keep the full 3D response on the ramp and leave out-of-bounds recovery intact.
+  private settle(p: R.Vector, v: R.Vector) {
+    if (p.y < 0 || p.y > radius + 0.012) return
+    if (Math.abs(p.y - radius) < 0.0002 && Math.abs(v.y) < 0.001) return
+    if (nearRamp(p.x, p.z, radius)) return
+    this.ball.setTranslation({ x: p.x, y: radius, z: p.z }, true)
+    this.ball.setLinvel({ x: v.x, y: 0, z: v.z }, true)
   }
 
   frame() {

@@ -16,6 +16,9 @@ import {
   paddle,
   pivots,
   pivotZ,
+  dividerTips,
+  tipRadius,
+  railHeight,
   walls,
   wallPose,
   arch,
@@ -323,6 +326,24 @@ export function workshop(canvas: HTMLCanvasElement) {
     if (!wall.rubber && z < 0.25)
       box(table, light, x, h + 0.002, z, length + 0.0002, 0.001, w * 0.29).rotation.y = angle
     wire(overlay, new T.BoxGeometry(length + 0.0002, h, w).rotateY(angle), x, h / 2, z)
+  }
+  for (const [x, z] of dividerTips) {
+    mesh(
+      table,
+      new T.CylinderGeometry(tipRadius, tipRadius, railHeight, 24),
+      alloy,
+      x,
+      railHeight / 2,
+      z,
+    )
+    screw(table, x, railHeight + 0.001, z, tipRadius)
+    wire(
+      overlay,
+      new T.CylinderGeometry(tipRadius, tipRadius, railHeight, 24),
+      x,
+      railHeight / 2,
+      z,
+    )
   }
   // Flush cover plates behind the orbit and under the return guides.
   for (const side of [-1, 1]) {

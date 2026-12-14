@@ -1,7 +1,7 @@
 import './style.css'
 import R from '@dimforge/rapier3d-compat'
 import { Machine, defaults, dt, type Frame } from './physics.ts'
-import { length, archZ, pivots, pivotZ, stroke } from './table.ts'
+import { stroke } from './table.ts'
 import { entry } from './ramp.ts'
 import { workshop } from './view.ts'
 
@@ -177,21 +177,7 @@ async function start() {
   canvas.addEventListener('pointerdown', (e) => {
     if (!placing) return
     const p = view.pick(e)
-    if (
-      !p ||
-      Math.hypot(p.x, Math.min(0, p.z - archZ)) > 0.244 ||
-      p.x > 0.194 ||
-      !sim.canPlace(p.x, p.z) ||
-      p.z > 0.321 - Math.max(0, Math.abs(p.x + 0.02) - 0.11) * 0.66 ||
-      pivots.some((x, i) => {
-        const side = i === 0 ? 1 : -1
-        const dx = side * (p.x - x),
-          dz = p.z - pivotZ,
-          a = sim.angles[i]
-        const along = Math.max(0, Math.min(length, dx * Math.cos(a) + dz * Math.sin(a)))
-        return Math.hypot(dx - along * Math.cos(a), dz - along * Math.sin(a)) < 0.027
-      })
-    ) {
+    if (!p || !sim.canPlace(p.x, p.z)) {
       notify('Choose open playfield')
       return
     }

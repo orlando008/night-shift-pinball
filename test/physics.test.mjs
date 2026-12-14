@@ -2,7 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import R from '@dimforge/rapier3d-compat'
 import { Machine } from '../src/physics.ts'
-import { down, shooterX, restZ, radius, glass } from '../src/table.ts'
+import { underTrack } from '../src/ramp.ts'
+import { pivots, down, shooterX, restZ, radius, glass } from '../src/table.ts'
 
 await R.init()
 
@@ -217,4 +218,71 @@ test('placement avoids the devices, including the space below the ramp', (t) => 
   ])
     assert.ok(!m.canPlace(x, z))
   assert.ok(m.canPlace(-0.02, 0.12))
+})
+
+test('flipper shots keep the ball on the playfield', (t) => {
+  const m = machine(t)
+  for (let k = 0; k < 400; k++) {
+    const i = k % 2
+    const x = pivots[i] + (i ? -1 : 1) * (0.02 + (0.075 * ((k * 37) % 100)) / 100)
+    m.place(x, 0.29, 0, 0.3 + ((k * 13) % 10) / 10)
+    m.held.fill(false)
+    for (let tick = 0; tick < 200; tick++) {
+      if (m.ball.translation().z > 0.3) m.held[i] = true
+      m.step()
+      const p = m.ball.translation()
+      if (underTrack(p.x, p.z)) continue
+      assert.ok(p.y < radius + 0.004, `shot ${k} left the deck at y=${p.y.toFixed(4)}`)
+    }
+  }
+})
+
+test('placement accepts all four lanes and rejects the shooter, apron, arch and bats', (t) => {
+  const m = machine(t)
+  for (const x of [-0.237, -0.19, 0.146, 0.196]) assert.ok(m.canPlace(x, 0.26), String(x))
+  for (const [x, z] of [
+    [shooterX, 0],
+    [-0.25, -0.5],
+    [0, 0.55],
+    [-0.17, 0.36],
+    [0.14, 0.4],
+    [-0.08, 0.37],
+  ]) {
+    assert.ok(!m.canPlace(x, z), String([x, z]))
+  }
+  m.held[1] = true
+  advance(m, 20)
+  assert.ok(!m.canPlace(0.04, 0.318))
+})
+
+test('a slow feed rolls past either resting pivot without a flip', (t) => {
+  const m = machine(t)
+  for (const x of pivots) {
+    m.place(x, 0.309)
+    advance(m, 240)
+    assert.ok(m.ball.translation().z > 0.35)
+  }
+})
+
+test('a held flipper can still cradle and release an inlane feed', (t) => {
+  const m = machine(t)
+  for (const [i, x] of [-0.19, 0.143].entries()) {
+    m.held[i] = true
+    m.place(x, 0.22, 0, 0.25)
+    advance(m, 560)
+    assert.ok(Math.abs(m.ball.translation().x - pivots[i]) < 0.01)
+    assert.ok(m.frame().speed < 0.01)
+    m.release()
+    advance(m, 240)
+    assert.ok(m.ball.translation().z > 0.35)
+  }
+})
+
+test('slow balls roll off both lane dividers', (t) => {
+  const m = machine(t)
+  for (const x of [-0.215, -0.213, 0.1727, 0.175]) {
+    m.place(x, 0.155)
+    advance(m, 360)
+    assert.ok(m.ball.translation().z > 0.25, String(x))
+  }
 })
