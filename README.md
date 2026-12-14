@@ -8,9 +8,10 @@ Use Node.js 24. Run `npm ci` and `npm run dev` to start the workshop.
 Run `npm test` for headless mechanics checks and `npm run build` to type-check and
 create a self-contained `dist/index.html`. Open it directly in a WebGL 2 browser.
 
-Hold Space for about a second and release to launch. Use the left and right Shift
-keys independently or together. A and L are alternate flipper keys. P pauses
-and R returns the ball to the plunger. On a phone use the three touch controls.
+Hold Space for about a second and release to launch. Press **A** for the left
+flipper and **L** for the right. You can hold both at once. The arrow keys
+and left and right Shift keys are alternate controls. **P** pauses and **R**
+returns the ball to the plunger. On a phone use the three touch controls.
 
 Choose **Place ball** to set an origin on the playfield. **Test shot** repeats
 a launch from that point with a chosen speed and angle. Zero degrees aims at

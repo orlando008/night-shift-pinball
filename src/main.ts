@@ -53,10 +53,10 @@ async function start() {
       key.classList.toggle('active', active.has(key.dataset.key!))
     }
     if (paused || playback !== null || placing) return
-    if ((active.has('ShiftLeft') && !sim.held[0]) || (active.has('ShiftRight') && !sim.held[1]))
+    if ((active.has('KeyA') && !sim.held[0]) || (active.has('KeyL') && !sim.held[1]))
       sound(238, 0.055)
-    sim.held[0] = active.has('ShiftLeft')
-    sim.held[1] = active.has('ShiftRight')
+    sim.held[0] = active.has('KeyA')
+    sim.held[1] = active.has('KeyL')
     sim.pulling = active.has('Space')
   }
   function release() {
@@ -97,16 +97,16 @@ async function start() {
     if (volume?.state === 'suspended') void volume.resume()
   }
   const bindings: Record<string, string> = {
-    KeyA: 'ShiftLeft',
-    KeyL: 'ShiftRight',
-    ArrowLeft: 'ShiftLeft',
-    ArrowRight: 'ShiftRight',
+    ShiftLeft: 'KeyA',
+    ShiftRight: 'KeyL',
+    ArrowLeft: 'KeyA',
+    ArrowRight: 'KeyL',
   }
   window.addEventListener('keydown', (e) => {
     if (e.altKey || e.metaKey || e.ctrlKey) return
     if (e.target instanceof HTMLInputElement && e.code.startsWith('Arrow')) return
     const code = bindings[e.code] ?? e.code
-    if (!['ShiftLeft', 'ShiftRight', 'Space', 'KeyP', 'KeyR', 'Escape'].includes(code)) return
+    if (!['KeyA', 'KeyL', 'Space', 'KeyP', 'KeyR', 'Escape'].includes(code)) return
     e.preventDefault()
     if (e.repeat) return
     enableSound()
