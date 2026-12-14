@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Night Shift · Physics Workshop</title>
+  </head>
+  <body>
+    <header>
+      <div class="brand"><i></i><i></i><i></i>NIGHT SHIFT</div>
+      <span class="subtitle">Physics Workshop</span>
+      <div id="status">Loading</div>
+      <button id="pause" title="Pause or resume (P)" aria-label="Pause">Ⅱ</button>
+      <button id="reset" title="Return ball to plunger (R)" aria-label="Return ball to plunger">
+        ↺
+      </button>
+    </header>
+    <main>
+      <section class="stage">
+        <canvas id="scene" aria-label="3D pinball table"></canvas>
+        <div id="message" role="status">Preparing table…</div>
+        <div id="clock">
+          <button id="replay" title="Replay the last eight seconds" disabled>↶ Replay</button>
+          <div class="options" id="rates">
+            <button data-rate=".1">0.1×</button><button data-rate=".25">0.25×</button
+            ><button data-rate=".5">0.5×</button><button data-rate="1" aria-pressed="true">1×</button>
+          </div>
+        </div>
+      </section>
+      <aside class="left">
+        <section class="panel">
+          <h2><span class="pulse">⌁</span> Ball telemetry</h2>
+          <div class="reading"><strong id="speed">0.00</strong> m/s</div>
+          <canvas id="graph" width="480" height="112" aria-label="Recent ball speed"></canvas>
+          <div class="data"><span>Spin</span><output id="rpm">0 rpm</output></div>
+          <div class="data"><span>Drains</span><output id="drains">0</output></div>
+          <div class="data"><span>Plunger</span><output id="charge">0%</output></div>
+          <div class="bar"><div id="meter"></div></div>
+        </section>
+        <section class="panel keys">
+          <h2>Controls</h2>
+          <div><kbd data-key="Space">Space</kbd> Hold to launch</div>
+          <div><kbd data-key="ShiftLeft">L Shift</kbd> Left flipper</div>
+          <div><kbd data-key="ShiftRight">R Shift</kbd> Right flipper</div>
+          <div><kbd data-key="KeyP">P</kbd> Pause</div>
+          <div><kbd data-key="KeyR">R</kbd> Reset ball</div>
+        </section>
+      </aside>
+      <aside class="right">
+        <section class="panel">
+          <h2>Camera</h2>
+          <div class="options" id="views">
+            <button data-view="table" aria-pressed="true">Table</button
+            ><button data-view="top">Top</button><button data-view="orbit">Orbit</button>
+          </div>
+          <p id="orbitHelp" hidden>Drag to rotate · Scroll to zoom · Right-drag to pan</p>
+          <hr />
+          <h2>Inspection</h2>
+          <label>Collision shapes<input type="checkbox" id="debug" /></label>
+          <label>Ball trail<input type="checkbox" id="trail" checked /></label>
+          <button id="place">＋ Place ball</button>
+          <details id="shots">
+            <summary>Test shot</summary>
+            <div id="shotInputs"></div>
+            <button id="fire">Fire from center</button>
+          </details>
+        </section>
+        <section class="panel">
+          <details id="physics" open>
+            <summary>Physics</summary>
+            <div id="tuning"></div>
+            <button id="defaults">Restore defaults</button>
+          </details>
+        </section>
+      </aside>
+      <div id="touch">
+        <button data-key="ShiftLeft">Left</button><button data-key="Space">Launch</button
+        ><button data-key="ShiftRight">Right</button>
+      </div>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
