@@ -2,6 +2,7 @@ import './style.css'
 import R from '@dimforge/rapier3d-compat'
 import { Machine, defaults, dt, type Frame } from './physics.ts'
 import { length, archZ, pivots, pivotZ, stroke } from './table.ts'
+import { entry } from './ramp.ts'
 import { workshop } from './view.ts'
 
 const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
@@ -180,6 +181,7 @@ async function start() {
       !p ||
       Math.hypot(p.x, Math.min(0, p.z - archZ)) > 0.244 ||
       p.x > 0.194 ||
+      !sim.canPlace(p.x, p.z) ||
       p.z > 0.321 - Math.max(0, Math.abs(p.x + 0.02) - 0.11) * 0.66 ||
       pivots.some((x, i) => {
         const side = i === 0 ? 1 : -1
@@ -200,6 +202,27 @@ async function start() {
   })
   button('fire').onclick = () => launch(true)
 
+  const presets: Record<string, [number, number, number, number]> = {
+    ramp: [entry, 0.12, 0, -2.3],
+    rollback: [entry, 0.12, 0, -0.9],
+    pops: [0.046, 0.03, 0, -1.5],
+    sling: [-0.02, 0.19, -1.5, 0],
+    stand: [0, 0.004, -1.5, 0],
+    drop: [0.01, -0.017, 1.5, 0],
+  }
+  for (const b of document.querySelectorAll<HTMLButtonElement>('[data-shot]')) {
+    b.onclick = () => {
+      enableSound()
+      playback = null
+      paused = false
+      expiry = 0
+      history = []
+      setPlacement(false)
+      sim.place(...presets[b.dataset.shot!])
+      if (matchMedia('(max-width:760px)').matches) window.scrollTo(0, 0)
+    }
+  }
+
   const refresh: (() => void)[] = []
   function slider<T extends Record<string, number>>(
     parent: string,
@@ -215,10 +238,14 @@ async function start() {
     row.className = 'slider'
     row.innerHTML =
       '<label for="' +
+      parent +
+      '-' +
       key +
       '">' +
       name +
       '<output></output></label><input type="range" id="' +
+      parent +
+      '-' +
       key +
       '">'
     const input = row.querySelector('input')!
@@ -285,7 +312,20 @@ async function start() {
         acc += elapsed
         while (acc >= dt) {
           sim.step()
-          if (sim.impact > 0.45) sound(360 + sim.impact * 70, Math.min(0.08, sim.impact * 0.026))
+          const event = sim.mechanisms.event
+          if (event)
+            sound(
+              event === 'Ramp return'
+                ? 1550
+                : event.startsWith('Pop')
+                  ? 880
+                  : event.endsWith('sling')
+                    ? 310
+                    : 1130,
+              0.055,
+            )
+          else if (sim.impact > 0.45)
+            sound(360 + sim.impact * 70, Math.min(0.08, sim.impact * 0.026))
           if (sim.ticks % 2 === 0) {
             history.push(sim.frame())
             if (history.length > 960) history.shift()
@@ -306,6 +346,9 @@ async function start() {
       plot(idx)
       el('speed').textContent = frame.returning ? '0.00' : frame.speed.toFixed(2)
       el('rpm').textContent = (frame.returning ? 0 : Math.round(frame.rpm)) + ' rpm'
+      el('contact').textContent = frame.recent
+      el('drops').textContent = frame.dropped.filter(Boolean).length + ' / ' + frame.dropped.length
+      el('loops').textContent = String(frame.loops)
       el('drains').textContent = String(frame.drains)
       el('charge').textContent = el('meter').style.width =
         Math.round((frame.compression / stroke) * 100) + '%'

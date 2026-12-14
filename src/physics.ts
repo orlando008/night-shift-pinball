@@ -1,6 +1,10 @@
+import { underTrack } from './ramp.ts'
+import { Mechanisms } from './mechanisms.ts'
 import R from '@dimforge/rapier3d-compat'
 import {
   walls,
+  slings,
+  type Wall,
   wallPose,
   paddle,
   pivots,
@@ -24,6 +28,7 @@ export class Machine {
   world = new R.World(zero)
   settings = { ...defaults }
   ball: R.RigidBody
+  mechanisms: Mechanisms
   floor: R.Collider
   rubbers: R.Collider[] = []
   held = [false, false]
@@ -45,8 +50,11 @@ export class Machine {
     w.lengthUnit = 0.05
     w.maxCcdSubsteps = 5
     w.numSolverIterations = 8
-    this.floor = w.createCollider(R.ColliderDesc.cuboid(0.28, 0.01, 0.55).setTranslation(0, -0.01, 0))
+    this.floor = w.createCollider(
+      R.ColliderDesc.cuboid(0.28, 0.01, 0.55).setTranslation(0, -0.01, 0),
+    )
     w.createCollider(R.ColliderDesc.cuboid(0.28, 0.005, 0.55).setTranslation(0, glass + 0.005, 0))
+    const wallMap = new Map<Wall, R.Collider>()
     for (const wall of walls) {
       const p = wallPose(wall)
       const c = w.createCollider(
@@ -56,8 +64,10 @@ export class Machine {
           .setFriction(0.08)
           .setRestitution(0.34),
       )
+      wallMap.set(wall, c)
       if (wall.rubber) this.rubbers.push(c)
     }
+    this.mechanisms = new Mechanisms(w, wallMap)
     pivots.forEach((x, i) => {
       const side = i === 0 ? 1 : -1
       const body = w.createRigidBody(
@@ -83,6 +93,7 @@ export class Machine {
     )
     w.createCollider(
       R.ColliderDesc.ball(radius)
+        .setActiveEvents(R.ActiveEvents.COLLISION_EVENTS)
         .setMass(0.08)
         .setFriction(0.32)
         .setRestitution(0.08)
@@ -114,7 +125,35 @@ export class Machine {
     this.place(shooterX, restZ - 0.006 - radius - 0.0003)
   }
 
+  free() {
+    this.mechanisms.free()
+    this.world.free()
+  }
+
+  canPlace(x: number, z: number) {
+    const shape = new R.Ball(radius)
+    const point = { x, y: radius + 0.0001, z }
+    let clear = true
+    this.world.forEachCollider((c) => {
+      if (c.handle !== this.ball.collider(0).handle && c.intersectsShape(shape, point, yaw(0)))
+        clear = false
+    })
+    // Also reject the space underneath raised sections and inside hollow plastics.
+    if (underTrack(x, z)) return false
+    for (const { face, back } of slings) {
+      if (
+        x >= Math.min(back[0], face.b[0]) &&
+        x <= Math.max(back[0], face.b[0]) &&
+        z >= face.a[1] + ((x - face.a[0]) * (face.b[1] - face.a[1])) / (face.b[0] - face.a[0]) &&
+        z <= back[1]
+      )
+        return false
+    }
+    return clear
+  }
+
   place(x: number, z: number, vx = 0, vz = 0) {
+    this.mechanisms.reset()
     this.returning = 0
     this.ball.setEnabled(true)
     this.ball.setTranslation({ x, y: radius + 0.0001, z }, true)
@@ -144,7 +183,7 @@ export class Machine {
       if (!this.compression) this.springSpeed = 0
     }
     this.piston.setNextKinematicTranslation({ x: shooterX, y: 0.014, z: restZ + this.compression })
-    this.world.step()
+    this.mechanisms.step(this.world, this.ball)
     if (this.returning) return
     const p = this.ball.translation()
     const v = this.ball.linvel()
@@ -161,6 +200,7 @@ export class Machine {
     const v = this.ball.linvel(),
       spin = this.ball.angvel()
     return {
+      ...this.mechanisms.frame(),
       tick: this.ticks,
       position: this.ball.translation(),
       rotation: this.ball.rotation(),

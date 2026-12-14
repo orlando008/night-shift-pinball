@@ -3,12 +3,12 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>Night Shift · Physics Workshop</title>
+    <title>Night Shift · Mechanisms · Phase 2</title>
   </head>
   <body>
     <header>
       <div class="brand"><i></i><i></i><i></i>NIGHT SHIFT</div>
-      <span class="subtitle">Physics Workshop</span>
+      <span class="subtitle">Mechanisms · Phase 2</span>
       <div id="status">Loading</div>
       <button id="pause" title="Pause or resume (P)" aria-label="Pause">Ⅱ</button>
       <button id="reset" title="Return ball to plunger (R)" aria-label="Return ball to plunger">
@@ -23,7 +23,8 @@
           <button id="replay" title="Replay the last eight seconds" disabled>↶ Replay</button>
           <div class="options" id="rates">
             <button data-rate=".1">0.1×</button><button data-rate=".25">0.25×</button
-            ><button data-rate=".5">0.5×</button><button data-rate="1" aria-pressed="true">1×</button>
+            ><button data-rate=".5">0.5×</button
+            ><button data-rate="1" aria-pressed="true">1×</button>
           </div>
         </div>
       </section>
@@ -36,6 +37,20 @@
           <div class="data"><span>Drains</span><output id="drains">0</output></div>
           <div class="data"><span>Plunger</span><output id="charge">0%</output></div>
           <div class="bar"><div id="meter"></div></div>
+        </section>
+        <section class="panel mechanisms">
+          <h2>Mechanisms</h2>
+          <div class="data"><span>Last contact</span><output id="contact">—</output></div>
+          <div class="data"><span>Drop targets</span><output id="drops">0 / 3</output></div>
+          <div class="data"><span>Ramp returns</span><output id="loops">0</output></div>
+          <div id="presets" aria-label="Preset test shots">
+            <button data-shot="ramp">Ramp</button>
+            <button data-shot="rollback">Rollback</button>
+            <button data-shot="pops">Bumpers</button>
+            <button data-shot="sling">Slingshot</button>
+            <button data-shot="stand">Stand-up</button>
+            <button data-shot="drop">Drop bank</button>
+          </div>
         </section>
         <section class="panel keys">
           <h2>Controls</h2>
