@@ -99,9 +99,15 @@ test('fast shots stay inside the upper cabinet', (t) => {
 test('the gate opens on launch and deflects a return from above', (t) => {
   const m = machine(t)
   m.place(shooterX, -0.17, 0, -1.6)
+  // Wait for actual contact. The old sensor opened before the ball arrived.
   advance(m, 15)
-  assert.ok(m.frame().gateOpen)
-  advance(m, 35)
+  assert.equal(m.frame().gateOpen, false)
+  advance(m, 7)
+  const opening = m.frame().gateAngle
+  assert.ok(opening > 0.2 && opening < 1)
+  advance(m, 8)
+  assert.ok(m.frame().gateAngle > opening)
+  advance(m, 48)
   assert.ok(!m.frame().gateOpen && m.ball.translation().z < -0.33)
   m.place(0.225, -0.356, 0, 1.3)
   for (let i = 0; i < 100; i++) {

@@ -111,6 +111,9 @@ export function targetName(i: number) {
 export const targetWidth = 0.036
 export const targetDepth = 0.01
 export const targetHeight = 0.033
+export type Layout = 'workshop' | 'devices' | 'returns'
+const commonWalls = walls.slice()
+export const wallsFor = (layout: Layout) => (layout === 'workshop' ? walls : commonWalls)
 // Close off the gap behind the target bank with a sloping rubber guide.
 rail([shooterWallX, -0.112], [0.167, -0.075], 0.01, true)
 rail([0.167, -0.075], [0.205, 0.067], 0.01)

@@ -1,7 +1,6 @@
 import R from '@dimforge/rapier3d-compat'
 import {
-  gate,
-  wallPose,
+  type Layout,
   pops,
   popRadius,
   targets,
@@ -13,16 +12,36 @@ import {
   slings,
   type Wall,
 } from './table.ts'
-import { ramp, entry, exit, startZ, endZ, bendZ } from './ramp.ts'
+import {
+  wireOffset,
+  bankedRamp,
+  wireSegments,
+  wireRadius,
+  fences,
+  fenceLength,
+  fenceZ,
+  ramp,
+  entry,
+  exit,
+  startZ,
+  endZ,
+  bendZ,
+} from './ramp.ts'
 
-const bar = wallPose(gate)
-const up = { x: 0, y: 0, z: 0, w: 1 }
+import { Rotor, Scoop, posts, bearings, postRadius } from './devices.ts'
+
 const yaw = (a: number) => ({ x: 0, y: Math.sin(a / 2), z: 0, w: Math.cos(a / 2) })
 type Switch = { name: string; fire: (ball: R.RigidBody, before: R.Vector) => boolean | void }
 export class Mechanisms {
   private events = new R.EventQueue(true)
   private switches = new Map<number, Switch>()
-  private gateCollider: R.Collider
+  private gate: Rotor
+  private spinner?: Rotor
+  private scoop?: Scoop
+  private layout: Layout
+  private turns = 0
+  private dropping: boolean[] = []
+  private travel: number[] = []
   private bank: R.Collider[] = []
   private resetBank = 0
   private stage = 0
@@ -32,16 +51,33 @@ export class Mechanisms {
   recent = '—'
   loops = 0
 
-  constructor(world: R.World, wallMap: Map<Wall, R.Collider>) {
-    this.gateCollider = world.createCollider(
-      R.ColliderDesc.cuboid(bar.length / 2, 0.018, gate.thickness / 2)
-        .setTranslation(bar.x, 0.018, bar.z)
-        .setRotation(yaw(bar.angle))
-        .setRestitution(0.28),
-    )
+  constructor(
+    world: R.World,
+    wallMap: Map<Wall, R.Collider>,
+    layout: Layout,
+    rubbers: R.Collider[],
+  ) {
+    this.layout = layout
+    this.gate = new Rotor(world, true)
+    const track = layout === 'workshop' ? ramp : layout === 'returns' ? bankedRamp : []
+    if (layout === 'returns') {
+      for (const { x, y, z, angle, length } of wireSegments()) {
+        world.createCollider(
+          R.ColliderDesc.capsule(length / 2, wireRadius)
+            .setTranslation(x, y, z)
+            .setRotation({ x: Math.sin(angle / 2), y: 0, z: 0, w: Math.cos(angle / 2) })
+            .setFriction(0.06)
+            .setRestitution(0.08),
+        )
+      }
+      for (const x of fences)
+        world.createCollider(
+          R.ColliderDesc.cuboid(0.002, 0.012, fenceLength / 2).setTranslation(x, 0.012, fenceZ),
+        )
+    }
     // Smooth the deck seams only. The side walls and cover need double-sided
     // contacts for both shots on the track and shots approaching from outside.
-    for (const [i, s] of ramp.entries()) {
+    for (const [i, s] of track.entries()) {
       world.createCollider(
         R.ColliderDesc.trimesh(
           s.vertices,
@@ -55,15 +91,33 @@ export class Mechanisms {
     const pair = (collider: R.Collider, name: string, fire: Switch['fire']) => {
       this.switches.set(collider.handle, { name, fire })
     }
-    pops.forEach(([x, z], i) => {
-      const c = world.createCollider(
-        R.ColliderDesc.cylinder(0.018, popRadius).setTranslation(x, 0.018, z).setRestitution(0.46),
-      )
-      pair(c, 'Pop ' + (i + 1), (ball) => {
-        const p = ball.translation()
-        this.kick(ball, p.x - x, p.z - z, 1.32)
+    pair(this.gate.collider, 'Gate', () => {})
+    if (layout === 'devices') {
+      this.spinner = new Rotor(world, false)
+      this.scoop = new Scoop(world)
+      pair(this.spinner.collider, 'Spinner', () => {})
+      for (const [x, z] of bearings)
+        world.createCollider(R.ColliderDesc.cylinder(0.02, 0.004).setTranslation(x, 0.02, z))
+      posts.forEach(([x, z], i) => {
+        const post = world.createCollider(
+          R.ColliderDesc.cylinder(0.017, postRadius).setTranslation(x, 0.017, z).setFriction(0.42),
+        )
+        rubbers.push(post)
+        pair(post, 'Post ' + (i + 1), () => {})
       })
-    })
+    }
+    if (layout === 'workshop')
+      pops.forEach(([x, z], i) => {
+        const c = world.createCollider(
+          R.ColliderDesc.cylinder(0.018, popRadius)
+            .setTranslation(x, 0.018, z)
+            .setRestitution(0.46),
+        )
+        pair(c, 'Pop ' + (i + 1), (ball) => {
+          const p = ball.translation()
+          this.kick(ball, p.x - x, p.z - z, 1.32)
+        })
+      })
     slings.forEach(({ face }, i) => {
       const nx = face.b[1] - face.a[1],
         nz = face.a[0] - face.b[0]
@@ -78,21 +132,34 @@ export class Mechanisms {
         this.kick(ball, side * nx, side * nz, 1.16)
       })
     })
-    targets.forEach(({ x, z, angle, drop }, i) => {
-      const c = world.createCollider(
-        R.ColliderDesc.cuboid(targetWidth / 2, targetHeight / 2, targetDepth / 2)
+    if (layout === 'workshop')
+      targets.forEach(({ x, z, angle, drop }, i) => {
+        const pose = R.RigidBodyDesc.kinematicPositionBased()
           .setTranslation(x, targetHeight / 2, z)
           .setRotation(yaw(angle))
-          .setRestitution(0.54),
-      )
-      if (drop) this.bank.push(c)
-      pair(c, targetName(i), () => {
+        const shape = R.ColliderDesc.cuboid(
+          targetWidth / 2,
+          targetHeight / 2,
+          targetDepth / 2,
+        ).setRestitution(0.54)
+        const c = drop
+          ? world.createCollider(shape, world.createRigidBody(pose))
+          : world.createCollider(
+              shape.setTranslation(x, targetHeight / 2, z).setRotation(yaw(angle)),
+            )
         if (drop) {
-          c.setEnabled(false)
-          if (this.bank.every((t) => !t.isEnabled())) this.resetBank = this.tick + 240
+          this.bank.push(c)
+          this.dropping.push(false)
+          this.travel.push(0)
         }
+        pair(c, targetName(i), () => {
+          if (drop) {
+            if (this.dropping[i] || this.travel[i] > 0) return false
+            this.dropping[i] = true
+            if (this.dropping.every(Boolean)) this.resetBank = this.tick + 240
+          }
+        })
       })
-    })
   }
 
   // Coil impulse is applied along the face normal, leaving tangential speed and spin intact.
@@ -101,9 +168,17 @@ export class Mechanisms {
     ball.applyImpulse({ x: x * scale, y: 0, z: z * scale }, true)
   }
 
-  reset() {
-    this.gateCollider.setEnabled(true)
-    this.bank.forEach((c) => c.setEnabled(true))
+  reset(tilt: number) {
+    this.gate.reset()
+    this.gate.body.setBodyType(R.RigidBodyType.Fixed, true)
+    this.spinner?.reset(tilt)
+    this.scoop?.reset()
+    this.turns = 0
+    this.dropping.fill(false)
+    this.travel.fill(0)
+    this.bank.forEach((c, i) =>
+      c.parent()!.setTranslation({ x: targets[i].x, y: targetHeight / 2, z: targets[i].z }, true),
+    )
     this.resetBank = this.stage = 0
     this.last.clear()
     this.recent = '—'
@@ -113,20 +188,29 @@ export class Mechanisms {
     this.tick++
     this.event = ''
     const p = ball.translation()
-    const gateDistance = (p.x - bar.x) * Math.sin(bar.angle) + (p.z - bar.z) * Math.cos(bar.angle)
-    // Lift for an approach from inside the lane, then latch only after full clearance.
-    if (p.x > 0.216 && p.z > -0.273 && p.z < -0.216 && ball.linvel().z < 0)
-      this.gateCollider.setEnabled(false)
-    else if (gateDistance < -radius - 0.004 || p.z > -0.21 || p.x < 0.195)
-      this.gateCollider.setEnabled(true)
-    if (
-      this.resetBank &&
-      this.tick >= this.resetBank &&
-      this.bank.every((c) => !c.intersectsShape(new R.Ball(radius + 0.002), p, up))
-    ) {
-      this.bank.forEach((c) => c.setEnabled(true))
+    this.gate.latch(ball)
+    const event = this.scoop?.step(ball, world.timestep)
+    if (event) this.record(event)
+    // Check the entire swept volume before raising the bank, including a moving ball.
+    const safe = !this.blocked(p)
+    if (this.resetBank && this.tick >= this.resetBank && safe) {
+      this.dropping.fill(false)
       this.resetBank = 0
     }
+    this.bank.forEach((c, i) => {
+      const old = this.travel[i]
+      const next = this.dropping[i]
+        ? Math.min(1, old + 1 / 14)
+        : safe
+          ? Math.max(0, old - 1 / 22)
+          : old
+      this.travel[i] = next
+      c.parent()!.setNextKinematicTranslation({
+        x: targets[i].x,
+        y: targetHeight / 2 - next * (targetHeight + 0.003),
+        z: targets[i].z,
+      })
+    })
     world.step(this.events)
     this.events.drainCollisionEvents((a, b, started) => {
       if (!started || !ball.isEnabled()) return
@@ -136,18 +220,31 @@ export class Mechanisms {
 
       this.record(sw.name)
     })
-    if (!ball.isEnabled()) return
+    if (this.spinner) this.turns += (this.spinner.body.angvel().x * world.timestep) / (2 * Math.PI)
+    if (!ball.isEnabled() || this.layout === 'devices') return
     const q = ball.translation()
-    if (p.z >= startZ && q.z < startZ && Math.abs(q.x - entry) < 0.035) this.stage = 1
+    const localX = q.x - (this.layout === 'returns' ? wireOffset : 0)
+    if (p.z >= startZ && q.z < startZ && Math.abs(localX - entry) < 0.035) this.stage = 1
     if (this.stage === 1 && q.z < bendZ && q.y > 0.05) this.stage = 2
-    if (this.stage === 2 && p.z < endZ && q.z >= endZ && Math.abs(q.x - exit) < 0.024) {
+    if (this.stage === 2 && p.z < endZ && q.z >= endZ && Math.abs(localX - exit) < 0.024) {
       this.loops++
       this.record('Ramp return')
       this.stage = 0
     }
-    if (q.z > startZ && Math.abs(q.x - entry) < 0.04) this.stage = 0
+    if (q.z > startZ && Math.abs(localX - entry) < 0.04) this.stage = 0
   }
 
+  blocked(p: R.Vector) {
+    return this.bank.some((_, i) => {
+      const { x, z, angle } = targets[i]
+      const dx = p.x - x,
+        dz = p.z - z
+      return (
+        Math.abs(dx * Math.cos(angle) - dz * Math.sin(angle)) < targetWidth / 2 + radius + 0.003 &&
+        Math.abs(dx * Math.sin(angle) + dz * Math.cos(angle)) < targetDepth / 2 + radius + 0.003
+      )
+    })
+  }
   private record(name: string) {
     this.last.set(name, this.tick)
     this.recent = this.event = name
@@ -155,8 +252,16 @@ export class Mechanisms {
 
   frame() {
     return {
-      gateOpen: !this.gateCollider.isEnabled(),
-      dropped: this.bank.map((c) => !c.isEnabled()),
+      gateOpen: this.gate.angle() > 0.2,
+      gateAngle: this.gate.angle(),
+      spinnerAngle: this.spinner?.angle() ?? 0,
+      spinnerSpeed: this.spinner?.body.angvel().x ?? 0,
+      turns: this.turns,
+      scoop: this.scoop?.phase ?? 'Ready',
+      lift: this.scoop?.lift.translation().y ?? 0,
+      blade: this.scoop?.blade.translation().z ?? 0,
+      dropped: [...this.dropping],
+      travel: [...this.travel],
       lit: [...this.last].filter(([, tick]) => this.tick - tick < 45).map(([name]) => name),
       recent: this.recent,
       loops: this.loops,

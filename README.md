@@ -25,23 +25,49 @@ response handled by Rapier. The cabinet uses shared geometry in `src/table.ts`.
 
 ## Phase 2 playtest
 
-Use the **Mechanisms** panel to fire a repeatable test shot at the current
-playback speed. Each preset starts a fresh ball with the target bank raised.
-The ramp counter and drain count persist across shots until the page reloads.
+Choose a component layout in the header. Switching layouts loads a fresh
+simulation, resetting the replay, controls, counters and tuning. Each panel
+has repeatable shots. On a phone, scroll below the flipper buttons to find
+them. Select **Orbit** and **0.25×** before firing for a closer look.
 
-- Compare **Ramp** and **Rollback** at 0.25× in Orbit. The first ball climbs
-  a 50 mm rise and turns into the left return. The second runs out of speed.
-  The deck, sidewalls and clear guard share meshes with the physics simulation.
-- **Bumpers** and **Slingshot** exercise the active surfaces. Each switch
-  has a short cooldown. The backs of the slings are passive inlane guides.
-- **Stand-up** and **Drop bank** exercise the two types of target. Hit all
-  three orange plates in one ball to raise the bank again after a second.
-  The reset waits until the ball is clear.
-- Launch normally and watch the striped gate close after the ball passes it.
-  Green arrows feed the flippers and orange arrows lead to the outlanes.
+### Workshop
 
-The workshop intentionally has no scoring or final art yet. Use the contact
-readout, speed trace and replay to compare rebounds and flipper timing.
+- Use **Left feed** and **Right feed** to test catches, release timing and
+  strikes near the pivot or tip. The flippers model acceleration from a coil,
+  spring return, damping and end stops. Their motion is kinematic, so ball
+  impacts do not push a held bat backward.
+- **Bumpers** and **Slingshot** test radial and directional impulses. The
+  backs of the slings are passive inlane guides.
+- **Stand-up** and **Drop bank** compare fixed and retracting targets.
+  Each orange plate travels below the deck after contact. Clear all three
+  on one ball to start the one-second reset delay. The plates wait for
+  clearance to rise. A new ball or preset resets the bank.
+- Compare **Ramp** and **Rollback** on the original covered 50 mm climb.
+
+### Devices
+
+- Hit **Spinner** and **Reverse spin**. Watch the signed RPM change direction
+  and decay after the ball passes through the hinged paddle.
+- **Scoop** shows a ball dropping into a recessed pocket, waiting on a lift
+  and being propelled back onto the playfield by a moving blade.
+- **Rubber post** isolates a passive rebound. Vary rubber rebound and repeat.
+- **Gate** releases the latch for an outbound ball. Contact swings the blade.
+  **Gate return** tests the closed latch with an incoming ball.
+
+### Returns
+
+- Compare **Ramp**, **Fast ramp**, **Off-center** and **Rollback**. The
+  curve banks up to 9 degrees. The solid ramp ends just after the bend.
+  Two running wires, two guide wires and a keeper carry the ball to the
+  left inlane. Watch ball elevation to inspect the transfer.
+- **Up wires** rolls a ball up the wireform from the bottom. **Inlane**
+  tests the final feed separately. Only complete forward trips count.
+
+For all three layouts, replay includes the moving hardware. The workshop
+intentionally has no scoring or final art. Run `npm run soak` for 80 simulated
+launches per layout in addition to the shorter regression suite. The soak
+checks containment, gate returns, stalls and component contacts at default
+settings, with varied launch power and flipper timing.
 
 ## Previews
 

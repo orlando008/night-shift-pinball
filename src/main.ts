@@ -1,8 +1,9 @@
 import './style.css'
 import R from '@dimforge/rapier3d-compat'
 import { Machine, defaults, dt, type Frame } from './physics.ts'
-import { stroke } from './table.ts'
-import { entry } from './ramp.ts'
+import { stroke, shooterX, radius, type Layout } from './table.ts'
+import { spinner, scoop } from './devices.ts'
+import { entry, exit, wireOffset } from './ramp.ts'
 import { workshop } from './view.ts'
 
 const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
@@ -12,9 +13,17 @@ const message = el('message')
 
 async function start() {
   await R.init()
-  const sim = new Machine()
+  const requested = new URLSearchParams(location.search).get('lab')
+  for (const link of document.querySelectorAll<HTMLAnchorElement>('[data-layout]')) {
+    const url = new URL(location.href)
+    url.searchParams.set('lab', link.dataset.layout!)
+    link.href = url.href
+  }
+  const layout: Layout = requested === 'devices' || requested === 'returns' ? requested : 'workshop'
+  document.querySelector('[data-layout="' + layout + '"]')!.setAttribute('aria-current', 'page')
+  const sim = new Machine(layout)
   const canvas = el<HTMLCanvasElement>('scene')
-  const view = workshop(canvas)
+  const view = workshop(canvas, layout)
   const graph = el<HTMLCanvasElement>('graph').getContext('2d')!
   let paused = false,
     placing = false,
@@ -188,15 +197,64 @@ async function start() {
   })
   button('fire').onclick = () => launch(true)
 
-  const presets: Record<string, [number, number, number, number]> = {
-    ramp: [entry, 0.12, 0, -2.3],
-    rollback: [entry, 0.12, 0, -0.9],
-    pops: [0.046, 0.03, 0, -1.5],
-    sling: [-0.02, 0.19, -1.5, 0],
-    stand: [0, 0.004, -1.5, 0],
-    drop: [0.01, -0.017, 1.5, 0],
+  const mouth = layout === 'returns' ? entry + wireOffset : entry
+  const presets: Record<string, [string, number, number, number, number]> = {
+    ramp: ['Ramp', mouth, 0.12, 0, -2.3],
+    rollback: ['Rollback', mouth, 0.12, 0, -0.9],
+    pops: ['Bumpers', 0.046, 0.03, 0, -1.5],
+    sling: ['Slingshot', -0.02, 0.19, -1.5, 0],
+    stand: ['Stand-up', 0, 0.004, -1.5, 0],
+    drop: ['Drop bank', 0.01, -0.017, 1.5, 0],
+    spin: ['Spinner', spinner.x, 0.03, 0, -2.2],
+    reverse: ['Reverse spin', spinner.x, -0.281, 0, 1.8],
+    scoop: ['Scoop', scoop.x, 0.03, 0, -1.7],
+    post: ['Rubber post', 0.005, 0.11, 0, -1.15],
+    gate: ['Gate', shooterX, -0.09, 0, -1.8],
+    block: ['Gate return', 0.225, -0.356, 0, 1.3],
+    left: ['Left feed', -0.19, 0.165, 0, 0.65],
+    right: ['Right feed', 0.143, 0.165, 0, 0.65],
+    fast: ['Fast ramp', mouth, 0.12, 0, -3.25],
+    offset: ['Off-center', mouth + 0.016, 0.075, 0, -2.5],
+    wire: ['Up wires', exit + wireOffset, 0.105, 0, -1.55],
+    feed: ['Inlane', -0.19, 0.165, 0, 0.72],
   }
-  for (const b of document.querySelectorAll<HTMLButtonElement>('[data-shot]')) {
+  const labs = {
+    workshop: [
+      'Mechanisms',
+      'Drop targets',
+      'Ramp returns',
+      'ramp',
+      'rollback',
+      'pops',
+      'sling',
+      'stand',
+      'drop',
+      'left',
+      'right',
+    ],
+    devices: ['Devices', 'Spinner', 'Scoop', 'spin', 'reverse', 'scoop', 'post', 'gate', 'block'],
+    returns: [
+      'Bank & wireform',
+      'Ball elevation',
+      'Ramp returns',
+      'ramp',
+      'rollback',
+      'fast',
+      'offset',
+      'wire',
+      'feed',
+    ],
+  }
+  const [title, first, second, ...shots] = labs[layout]
+  el('labTitle').textContent = title
+  el('metric1').textContent = first
+  el('metric2').textContent = second
+  for (const id of shots) {
+    const [label, x, z, vx, vz] = presets[id]
+    const b = document.createElement('button')
+    b.dataset.shot = id
+    b.textContent = label
+    el('presets').append(b)
     b.onclick = () => {
       enableSound()
       playback = null
@@ -204,7 +262,7 @@ async function start() {
       expiry = 0
       history = []
       setPlacement(false)
-      sim.place(...presets[b.dataset.shot!])
+      sim.place(x, z, vx, vz)
       if (matchMedia('(max-width:760px)').matches) window.scrollTo(0, 0)
     }
   }
@@ -333,8 +391,13 @@ async function start() {
       el('speed').textContent = frame.returning ? '0.00' : frame.speed.toFixed(2)
       el('rpm').textContent = (frame.returning ? 0 : Math.round(frame.rpm)) + ' rpm'
       el('contact').textContent = frame.recent
-      el('drops').textContent = frame.dropped.filter(Boolean).length + ' / ' + frame.dropped.length
-      el('loops').textContent = String(frame.loops)
+      el('drops').textContent =
+        layout === 'devices'
+          ? Math.round((frame.spinnerSpeed * 30) / Math.PI) + ' rpm'
+          : layout === 'returns'
+            ? Math.max(0, Math.round((frame.position.y - radius) * 1000)) + ' mm'
+            : frame.dropped.filter(Boolean).length + ' / ' + frame.dropped.length
+      el('loops').textContent = layout === 'devices' ? frame.scoop : String(frame.loops)
       el('drains').textContent = String(frame.drains)
       el('charge').textContent = el('meter').style.width =
         Math.round((frame.compression / stroke) * 100) + '%'
