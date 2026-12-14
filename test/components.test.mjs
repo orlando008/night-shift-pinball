@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import R from '@dimforge/rapier3d-compat'
 import { Machine } from '../src/physics.ts'
 import { spinner, scoop } from '../src/devices.ts'
-import { entry, exit, wireOffset, bankedRamp } from '../src/ramp.ts'
+import { entry, exit, wireOffset, bankedRamp, nearRamp } from '../src/ramp.ts'
 import { down, radius } from '../src/table.ts'
 await R.init()
 
@@ -164,4 +164,33 @@ test('the latched gate holds reverse shots at different speeds and angles of con
       }
     }
   }
+})
+
+test('track footprint excludes the gap around the left stand-ups', () => {
+  for (const [layout, offset] of [['workshop', 0], ['returns', wireOffset]]) {
+    assert.equal(nearRamp(layout, entry + offset, -0.1, radius), true)
+    assert.equal(nearRamp(layout, exit + offset, 0.05, radius), true)
+    assert.equal(nearRamp(layout, -0.138, 0.004, radius), false)
+    assert.equal(nearRamp(layout, -0.138, 0.004, radius * 2), true)
+  }
+})
+
+test('two switch hits in one physics step are both delivered', (t) => {
+  const m = machine(t, 'workshop')
+  const switches = [...m.mechanisms.switches].filter(([, sw]) => sw.name.startsWith('Stand-up '))
+  m.collisionEvents.drainCollisionEvents = (fire) => {
+    for (const [handle] of switches) fire(handle, m.ball.collider(0).handle, true)
+  }
+  assert.deepEqual(m.step(), ['Stand-up 1', 'Stand-up 2'])
+  assert.deepEqual(m.step(), [])
+  assert.deepEqual(m.frame().lit, ['Stand-up 1', 'Stand-up 2'])
+})
+
+test('a slow contact does not lower a drop target', (t) => {
+  const m = machine(t, 'workshop')
+  m.place(0.136, -0.056, 0.03, 0)
+  const before = m.ball.translation().x
+  advance(m, 6)
+  assert.ok(m.ball.translation().x < before)
+  assert.deepEqual(m.frame().dropped, [false, false, false])
 })

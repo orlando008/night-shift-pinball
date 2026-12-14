@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { wallsFor, type Layout, arch, type Point } from './table.ts'
+import { wallsFor, type Layout, arch, laneArrows, type Point } from './table.ts'
 
 function texture(width: number, height: number, paint: (ctx: CanvasRenderingContext2D) => void) {
   const canvas = document.createElement('canvas')
@@ -189,8 +189,7 @@ export function deck(layout: Layout) {
     c.fillStyle = '#688694'
     c.font = '18px monospace'
     c.fillText('M E C H A N I S M S   /   0 2', 0, -800)
-    for (const x of [-475, -375, 292, 385]) {
-      const outer = x === -475 || x === 385
+    for (const { x, outer } of laneArrows) {
       for (let i = 0; i < 3; i++) {
         const z = 408 + i * 35
         line(

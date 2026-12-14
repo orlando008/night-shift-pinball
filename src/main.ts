@@ -1,9 +1,7 @@
 import './style.css'
 import R from '@dimforge/rapier3d-compat'
 import { Machine, defaults, dt, type Frame } from './physics.ts'
-import { stroke, shooterX, radius, type Layout } from './table.ts'
-import { spinner, scoop } from './devices.ts'
-import { entry, exit, wireOffset } from './ramp.ts'
+import { stroke, radius, labFor, type Layout } from './table.ts'
 import { workshop } from './view.ts'
 
 const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
@@ -197,60 +195,11 @@ async function start() {
   })
   button('fire').onclick = () => launch(true)
 
-  const mouth = layout === 'returns' ? entry + wireOffset : entry
-  const presets: Record<string, [string, number, number, number, number]> = {
-    ramp: ['Ramp', mouth, 0.12, 0, -2.3],
-    rollback: ['Rollback', mouth, 0.12, 0, -0.9],
-    pops: ['Bumpers', 0.046, 0.03, 0, -1.5],
-    sling: ['Slingshot', -0.02, 0.19, -1.5, 0],
-    stand: ['Stand-up', 0, 0.004, -1.5, 0],
-    drop: ['Drop bank', 0.01, -0.017, 1.5, 0],
-    spin: ['Spinner', spinner.x, 0.03, 0, -2.2],
-    reverse: ['Reverse spin', spinner.x, -0.281, 0, 1.8],
-    scoop: ['Scoop', scoop.x, 0.03, 0, -1.7],
-    post: ['Rubber post', 0.005, 0.11, 0, -1.15],
-    gate: ['Gate', shooterX, -0.09, 0, -1.8],
-    block: ['Gate return', 0.225, -0.356, 0, 1.3],
-    left: ['Left feed', -0.19, 0.165, 0, 0.65],
-    right: ['Right feed', 0.143, 0.165, 0, 0.65],
-    fast: ['Fast ramp', mouth, 0.12, 0, -3.25],
-    offset: ['Off-center', mouth + 0.016, 0.075, 0, -2.5],
-    wire: ['Up wires', exit + wireOffset, 0.105, 0, -1.55],
-    feed: ['Inlane', -0.19, 0.165, 0, 0.72],
-  }
-  const labs = {
-    workshop: [
-      'Mechanisms',
-      'Drop targets',
-      'Ramp returns',
-      'ramp',
-      'rollback',
-      'pops',
-      'sling',
-      'stand',
-      'drop',
-      'left',
-      'right',
-    ],
-    devices: ['Devices', 'Spinner', 'Scoop', 'spin', 'reverse', 'scoop', 'post', 'gate', 'block'],
-    returns: [
-      'Bank & wireform',
-      'Ball elevation',
-      'Ramp returns',
-      'ramp',
-      'rollback',
-      'fast',
-      'offset',
-      'wire',
-      'feed',
-    ],
-  }
-  const [title, first, second, ...shots] = labs[layout]
+  const { title, first, second, shots } = labFor(layout)
   el('labTitle').textContent = title
   el('metric1').textContent = first
   el('metric2').textContent = second
-  for (const id of shots) {
-    const [label, x, z, vx, vz] = presets[id]
+  for (const { id, preset: [label, x, z, vx, vz] } of shots) {
     const b = document.createElement('button')
     b.dataset.shot = id
     b.textContent = label
@@ -355,9 +304,8 @@ async function start() {
       } else {
         acc += elapsed
         while (acc >= dt) {
-          sim.step()
-          const event = sim.mechanisms.event
-          if (event)
+          const events = sim.step()
+          for (const event of events)
             sound(
               event === 'Ramp return'
                 ? 1550
@@ -368,7 +316,7 @@ async function start() {
                     : 1130,
               0.055,
             )
-          else if (sim.impact > 0.45)
+          if (!events.length && sim.impact > 0.45)
             sound(360 + sim.impact * 70, Math.min(0.08, sim.impact * 0.026))
           if (sim.ticks % 2 === 0) {
             history.push(sim.frame())

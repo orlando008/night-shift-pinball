@@ -1,3 +1,5 @@
+import { entry, exit, wireOffset } from './ramp.ts'
+
 // Metres in the playfield frame. +Z points downhill, +Y points toward the glass.
 export const radius = 0.0135
 export const archZ = -0.27
@@ -118,3 +120,81 @@ export const wallsFor = (layout: Layout) => (layout === 'workshop' ? walls : com
 rail([shooterWallX, -0.112], [0.167, -0.075], 0.01, true)
 rail([0.167, -0.075], [0.205, 0.067], 0.01)
 rail([-0.15, -0.033], [-0.158, 0.07], 0.01)
+
+// Keep placement, lane artwork and test shots aligned across the three layouts.
+export const placementBounds = { archZ, radius: 0.244, right: shooterWallX, bottom: 0.48 }
+export const laneArrows = [
+  { x: -475, outer: true },
+  { x: -375, outer: false },
+  { x: 292, outer: false },
+  { x: 385, outer: true },
+]
+export function lowerCover(side: number): Point[] {
+  const pivot = pivots[side === 1 ? 1 : 0]
+  const edge = pivot + side * 0.078
+  return [[edge, 0.287], [pivot, 0.363], [pivot - side * 0.07, 0.507], [edge, 0.507]]
+}
+
+export const spinner = {
+  x: -0.102,
+  y: 0.034,
+  z: -0.155,
+  width: 0.063,
+  height: 0.045,
+  offset: 0.0025,
+  thickness: 0.002,
+}
+export const scoop = { x: 0.083, back: -0.236, front: -0.156, half: 0.028, depth: 0.032 }
+
+export function labFor(layout: Layout) {
+  const mouth = layout === 'returns' ? entry + wireOffset : entry
+  const presets: Record<string, [string, number, number, number, number]> = {
+    ramp: ['Ramp', mouth, 0.12, 0, -2.3],
+    rollback: ['Rollback', mouth, 0.12, 0, -0.9],
+    pops: ['Bumpers', 0.046, 0.03, 0, -1.5],
+    sling: ['Slingshot', -0.02, 0.19, -1.5, 0],
+    stand: ['Stand-up', 0, 0.004, -1.5, 0],
+    drop: ['Drop bank', 0.01, -0.017, 1.5, 0],
+    spin: ['Spinner', spinner.x, 0.03, 0, -2.2],
+    reverse: ['Reverse spin', spinner.x, -0.281, 0, 1.8],
+    scoop: ['Scoop', scoop.x, 0.03, 0, -1.7],
+    post: ['Rubber post', 0.005, 0.11, 0, -1.15],
+    gate: ['Gate', shooterX, -0.09, 0, -1.8],
+    block: ['Gate return', 0.225, -0.356, 0, 1.3],
+    left: ['Left feed', -0.19, 0.165, 0, 0.65],
+    right: ['Right feed', 0.143, 0.165, 0, 0.65],
+    fast: ['Fast ramp', mouth, 0.12, 0, -3.25],
+    offset: ['Off-center', mouth + 0.016, 0.075, 0, -2.5],
+    wire: ['Up wires', exit + wireOffset, 0.105, 0, -1.55],
+    feed: ['Inlane', -0.19, 0.165, 0, 0.72],
+  }
+  const labs = {
+    workshop: [
+      'Mechanisms',
+      'Drop targets',
+      'Ramp returns',
+      'ramp',
+      'rollback',
+      'pops',
+      'sling',
+      'stand',
+      'drop',
+      'left',
+      'right',
+    ],
+    devices: ['Devices', 'Spinner', 'Scoop', 'spin', 'reverse', 'scoop', 'post', 'gate', 'block'],
+    returns: [
+      'Bank & wireform',
+      'Ball elevation',
+      'Ramp returns',
+      'ramp',
+      'rollback',
+      'fast',
+      'offset',
+      'wire',
+      'feed',
+    ],
+  }
+  const [title, first, second, ...shots] = labs[layout]
+  return { title, first, second, shots: shots.map((id) => ({ id, preset: presets[id] })) }
+}

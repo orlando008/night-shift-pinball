@@ -31,9 +31,8 @@ import {
 import { Rotor, Scoop, posts, bearings, postRadius } from './devices.ts'
 
 const yaw = (a: number) => ({ x: 0, y: Math.sin(a / 2), z: 0, w: Math.cos(a / 2) })
-type Switch = { name: string; fire: (ball: R.RigidBody, before: R.Vector) => boolean | void }
+type Switch = { name: string; fire: (ball: R.RigidBody, before: R.Vector, incoming: R.Vector) => boolean | void }
 export class Mechanisms {
-  private events = new R.EventQueue(true)
   private switches = new Map<number, Switch>()
   private gate: Rotor
   private spinner?: Rotor
@@ -47,7 +46,6 @@ export class Mechanisms {
   private stage = 0
   private tick = 0
   private last = new Map<string, number>()
-  event = ''
   recent = '—'
   loops = 0
 
@@ -152,9 +150,11 @@ export class Mechanisms {
           this.dropping.push(false)
           this.travel.push(0)
         }
-        pair(c, targetName(i), () => {
+        pair(c, targetName(i), (_ball, _before, incoming) => {
           if (drop) {
-            if (this.dropping[i] || this.travel[i] > 0) return false
+            // A resting ball touching the plate should not count as a strike.
+            const normalSpeed = Math.abs(incoming.x * Math.sin(angle) + incoming.z * Math.cos(angle))
+            if (normalSpeed < 0.12 || this.dropping[i] || this.travel[i] > 0) return false
             this.dropping[i] = true
             if (this.dropping.every(Boolean)) this.resetBank = this.tick + 240
           }
@@ -184,13 +184,14 @@ export class Mechanisms {
     this.recent = '—'
   }
 
-  step(world: R.World, ball: R.RigidBody) {
+  step(ball: R.RigidBody, dt: number, simulate: () => R.EventQueue): string[] {
     this.tick++
-    this.event = ''
+    const events: string[] = []
     const p = ball.translation()
+    const incoming = ball.linvel()
     this.gate.latch(ball)
-    const event = this.scoop?.step(ball, world.timestep)
-    if (event) this.record(event)
+    const event = this.scoop?.step(ball, dt)
+    if (event) this.record(event, events)
     // Check the entire swept volume before raising the bank, including a moving ball.
     const safe = !this.blocked(p)
     if (this.resetBank && this.tick >= this.resetBank && safe) {
@@ -211,27 +212,27 @@ export class Mechanisms {
         z: targets[i].z,
       })
     })
-    world.step(this.events)
-    this.events.drainCollisionEvents((a, b, started) => {
+    simulate().drainCollisionEvents((a, b, started) => {
       if (!started || !ball.isEnabled()) return
       const sw = this.switches.get(a) ?? this.switches.get(b)
       if (!sw || this.tick - (this.last.get(sw.name) ?? -100) < 30) return
-      if (sw.fire(ball, p) === false) return
+      if (sw.fire(ball, p, incoming) === false) return
 
-      this.record(sw.name)
+      this.record(sw.name, events)
     })
-    if (this.spinner) this.turns += (this.spinner.body.angvel().x * world.timestep) / (2 * Math.PI)
-    if (!ball.isEnabled() || this.layout === 'devices') return
+    if (this.spinner) this.turns += (this.spinner.body.angvel().x * dt) / (2 * Math.PI)
+    if (!ball.isEnabled() || this.layout === 'devices') return events
     const q = ball.translation()
     const localX = q.x - (this.layout === 'returns' ? wireOffset : 0)
     if (p.z >= startZ && q.z < startZ && Math.abs(localX - entry) < 0.035) this.stage = 1
     if (this.stage === 1 && q.z < bendZ && q.y > 0.05) this.stage = 2
     if (this.stage === 2 && p.z < endZ && q.z >= endZ && Math.abs(localX - exit) < 0.024) {
       this.loops++
-      this.record('Ramp return')
+      this.record('Ramp return', events)
       this.stage = 0
     }
     if (q.z > startZ && Math.abs(localX - entry) < 0.04) this.stage = 0
+    return events
   }
 
   blocked(p: R.Vector) {
@@ -245,9 +246,10 @@ export class Mechanisms {
       )
     })
   }
-  private record(name: string) {
+  private record(name: string, events: string[]) {
     this.last.set(name, this.tick)
-    this.recent = this.event = name
+    events.push(name)
+    this.recent = name
   }
 
   frame() {
@@ -266,8 +268,5 @@ export class Mechanisms {
       recent: this.recent,
       loops: this.loops,
     }
-  }
-  free() {
-    this.events.free()
   }
 }

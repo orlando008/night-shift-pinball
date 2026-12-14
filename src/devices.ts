@@ -1,18 +1,11 @@
 import R from '@dimforge/rapier3d-compat'
-import { gate, wallPose, shooterWallX, type Point } from './table.ts'
+import { gate, wallPose, shooterWallX, spinner, scoop, type Point } from './table.ts'
+
+export { spinner, scoop } from './table.ts'
 
 const zero = { x: 0, y: 0, z: 0 }
 const axis = { x: 1, y: 0, z: 0 }
 export const bar = { ...wallPose(gate), y: 0.04, height: 0.034 }
-export const spinner = {
-  x: -0.102,
-  y: 0.034,
-  z: -0.155,
-  width: 0.063,
-  height: 0.045,
-  offset: 0.0025,
-  thickness: 0.002,
-}
 export const posts: Point[] = [
   [-0.187, -0.28],
   [-0.02, -0.312],
@@ -22,7 +15,6 @@ export const posts: Point[] = [
 ]
 export const postRadius = 0.012
 export const bearings: Point[] = [-1, 1].map((side) => [spinner.x + side * 0.039, spinner.z])
-export const scoop = { x: 0.083, back: -0.236, front: -0.156, half: 0.028, depth: 0.032 }
 const { x, back, front, half, depth } = scoop
 export const deflector: Point[] = [
   [x - half - 0.008, back - 0.004],

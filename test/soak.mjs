@@ -19,7 +19,7 @@ for (const layout of ['workshop', 'devices', 'returns']) {
       let slow = 0,
         cleared = false
       for (let i = 0; i < 2500; i++) {
-        m.step()
+        for (const event of m.step()) hits.set(event, (hits.get(event) ?? 0) + 1)
         if (m.returning) break
         const { x, y, z } = m.ball.translation(),
           v = m.ball.linvel()
@@ -32,8 +32,6 @@ for (const layout of ['workshop', 'devices', 'returns']) {
           Math.abs(x) < 0.26 && z > -0.535 && y > -0.034 && y < 0.094,
           label + ' left table',
         )
-        const event = m.mechanisms.event
-        if (event) hits.set(event, (hits.get(event) ?? 0) + 1)
         // Vary the timing and allow catches. Release before declaring a stall.
         if (z > 0.32 + (j % 8) * 0.004 && z < 0.38 && v.z > 0 && x < 0.13 && x > -0.17)
           m.held[x < -0.02 ? 0 : 1] = true

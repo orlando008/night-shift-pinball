@@ -8,6 +8,7 @@ import {
   pops,
   popRadius,
   slings,
+  lowerCover,
   targets,
   targetName,
   targetWidth,
@@ -468,21 +469,9 @@ export function workshop(canvas: HTMLCanvasElement, layout: Layout) {
       ).rotation.y = -side * 0.42
     }
     screw(table, side * 0.244, 0.039, -0.513)
-    const x = side === 1 ? 0.171 : -0.211
-    const pivot = side === 1 ? 0.093 : -0.133
-    mesh(
-      table,
-      solid(
-        [
-          [x, 0.287],
-          [pivot, 0.363],
-          [pivot - side * 0.07, 0.507],
-          [x, 0.507],
-        ],
-        0.021,
-      ),
-      casing,
-    )
+    const pivot = pivots[side === 1 ? 1 : 0]
+    const cover = lowerCover(side)
+    mesh(table, solid(cover, 0.021), casing)
     for (let i = 0; i < 4; i++) {
       box(
         table,
@@ -496,7 +485,7 @@ export function workshop(canvas: HTMLCanvasElement, layout: Layout) {
         0.0004,
       ).rotation.y = side * 0.35
     }
-    screw(table, x - side * 0.026, 0.022, 0.354)
+    screw(table, cover[0][0] - side * 0.026, 0.022, 0.354)
   }
   box(table, casing, 0, 0.019, 0.507, 0.548, 0.048, 0.049, 0.005)
   box(table, alloy, 0, 0.043, 0.503, 0.531, 0.002, 0.026)

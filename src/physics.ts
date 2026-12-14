@@ -3,9 +3,8 @@ import { tiles, insideWell } from './devices.ts'
 import { Mechanisms } from './mechanisms.ts'
 import R from '@dimforge/rapier3d-compat'
 import {
-  archZ,
+  placementBounds,
   returnGuides,
-  shooterWallX,
   dividerTips,
   tipRadius,
   railHeight,
@@ -34,6 +33,7 @@ export type Frame = ReturnType<Machine['frame']>
 
 export class Machine {
   world = new R.World(zero)
+  private collisionEvents = new R.EventQueue(true)
   settings = { ...defaults }
   ball: R.RigidBody
   mechanisms: Mechanisms
@@ -154,13 +154,16 @@ export class Machine {
   }
 
   free() {
-    this.mechanisms.free()
+    this.collisionEvents.free()
     this.world.free()
   }
 
   canPlace(x: number, z: number) {
     // A ray can land outside the rails or on a decorative plate with no collider.
-    if (Math.hypot(x, Math.min(0, z - archZ)) > 0.244 || x > shooterWallX || z > 0.48 - radius)
+    if (
+      Math.hypot(x, Math.min(0, z - placementBounds.archZ)) > placementBounds.radius ||
+      x > placementBounds.right || z > placementBounds.bottom - radius
+    )
       return false
     for (const { a, b } of returnGuides) {
       const across = (x - a[0]) / (b[0] - a[0])
@@ -230,8 +233,11 @@ export class Machine {
       if (!this.compression) this.springSpeed = 0
     }
     this.piston.setNextKinematicTranslation({ x: shooterX, y: 0.014, z: restZ + this.compression })
-    this.mechanisms.step(this.world, this.ball)
-    if (this.returning) return
+    const events = this.mechanisms.step(this.ball, dt, () => {
+      this.world.step(this.collisionEvents)
+      return this.collisionEvents
+    })
+    if (this.returning) return events
     const p = this.ball.translation()
     const v = this.ball.linvel()
     this.settle(p, v)
@@ -242,6 +248,7 @@ export class Machine {
       this.returning = 180
       this.ball.setEnabled(false)
     }
+    return events
   }
 
   // Correct short vertical kicks from floor penetration after a flipper or rubber hit.
@@ -252,7 +259,7 @@ export class Machine {
     if (
       this.layout === 'devices'
         ? insideWell(p.x, p.z, radius)
-        : nearRamp(p.x - (this.layout === 'returns' ? wireOffset : 0), p.z, radius)
+        : nearRamp(this.layout, p.x, p.z, radius)
     )
       return
     this.ball.setTranslation({ x: p.x, y: radius, z: p.z }, true)

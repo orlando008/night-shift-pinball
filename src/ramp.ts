@@ -91,17 +91,25 @@ export function underTrack(x: number, z: number) {
   })
 }
 
-// Allow full vertical motion around the ramp, including a ball entering or exiting.
-// Compute the footprint once from the same vertices used by the colliders.
-const deck = ramp[0].vertices
-const xs = deck.filter((_, i) => i % 3 === 0)
-const zs = deck.filter((_, i) => i % 3 === 2)
-const left = Math.min(...xs),
-  right = Math.max(...xs)
-const top = Math.min(...zs),
-  bottom = Math.max(...zs)
-export function nearRamp(x: number, z: number, margin: number) {
-  return x > left - margin && x < right + margin && z > top - margin && z < bottom + margin
+// The correction is bypassed only over the projected deck or wire return,
+// plus enough clearance for the edge of the ball to touch the track.
+type EdgePoint = [number, number]
+function footprint(offset: number, wire: boolean) {
+  const edge = (i: number, sign: number): EdgePoint => {
+    const { x, z, nx, nz, half } = sections[i]
+    const width = wire && i > 84 ? 0.021 + wireRadius : half
+    return [x + offset + sign * nx * width, z + sign * nz * width]
+  }
+  return sections.slice(1).map((_, i) => {
+    const corners = [edge(i, -1), edge(i, 1), edge(i + 1, 1), edge(i + 1, -1)]
+    return {
+      corners,
+      left: Math.min(...corners.map(([x]) => x)),
+      right: Math.max(...corners.map(([x]) => x)),
+      top: Math.min(...corners.map(([, z]) => z)),
+      bottom: Math.max(...corners.map(([, z]) => z)),
+    }
+  })
 }
 
 export const bankedRamp = [
@@ -142,3 +150,25 @@ export function wireSegments() {
 export const fences = [exit + wireOffset - 0.024, exit + wireOffset + 0.024]
 export const fenceZ = (sections[84].z + endZ) / 2
 export const fenceLength = endZ - sections[84].z
+
+
+const footprints = { workshop: footprint(0, false), returns: footprint(wireOffset, true) }
+export function nearRamp(layout: keyof typeof footprints, x: number, z: number, margin: number) {
+  return footprints[layout].some(({ corners, left, right, top, bottom }) => {
+    if (x < left - margin || x > right + margin || z < top - margin || z > bottom + margin)
+      return false
+    let positive = false, negative = false
+    for (let i = 0; i < corners.length; i++) {
+      const [ax, az] = corners[i]
+      const [bx, bz] = corners[(i + 1) % corners.length]
+      const dx = bx - ax, dz = bz - az
+      const px = x - ax, pz = z - az
+      const cross = dx * pz - dz * px
+      positive ||= cross > 0
+      negative ||= cross < 0
+      const t = Math.max(0, Math.min(1, (px * dx + pz * dz) / (dx * dx + dz * dz)))
+      if ((px - t * dx) ** 2 + (pz - t * dz) ** 2 <= margin ** 2) return true
+    }
+    return !(positive && negative)
+  })
+}
