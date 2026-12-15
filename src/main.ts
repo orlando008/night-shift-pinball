@@ -17,7 +17,14 @@ async function start() {
     url.searchParams.set('lab', link.dataset.layout!)
     link.href = url.href
   }
-  const layout: Layout = requested === 'devices' || requested === 'returns' ? requested : 'workshop'
+  const layout: Layout =
+    requested === 'devices' || requested === 'returns' || requested === 'workshop'
+      ? requested
+      : 'crossover'
+  const phase = layout === 'crossover' ? 'Crossover · Phase 3' : 'Mechanisms · Phase 2'
+  document.title = 'Night Shift · ' + phase
+  el('phase').textContent = phase
+  el('guide').hidden = layout !== 'crossover'
   document.querySelector('[data-layout="' + layout + '"]')!.setAttribute('aria-current', 'page')
   const sim = new Machine(layout)
   const canvas = el<HTMLCanvasElement>('scene')
@@ -199,7 +206,10 @@ async function start() {
   el('labTitle').textContent = title
   el('metric1').textContent = first
   el('metric2').textContent = second
-  for (const { id, preset: [label, x, z, vx, vz] } of shots) {
+  for (const {
+    id,
+    preset: [label, x, z, vx, vz],
+  } of shots) {
     const b = document.createElement('button')
     b.dataset.shot = id
     b.textContent = label
@@ -342,7 +352,7 @@ async function start() {
       el('drops').textContent =
         layout === 'devices'
           ? Math.round((frame.spinnerSpeed * 30) / Math.PI) + ' rpm'
-          : layout === 'returns'
+          : layout === 'returns' || layout === 'crossover'
             ? Math.max(0, Math.round((frame.position.y - radius) * 1000)) + ' mm'
             : frame.dropped.filter(Boolean).length + ' / ' + frame.dropped.length
       el('loops').textContent = layout === 'devices' ? frame.scoop : String(frame.loops)

@@ -1,3 +1,4 @@
+import { bridge, nearBase, spanOffset, lowerLimit } from './crossover.ts'
 import * as T from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
@@ -22,6 +23,7 @@ import {
   railHeight,
   wallsFor,
   type Layout,
+  tracks,
   wallPose,
   arch,
   shooterX,
@@ -45,7 +47,7 @@ import {
   postRadius,
   posts,
 } from './devices.ts'
-import { ramp, bankedRamp, wireSegments, wireRadius, fences, fenceLength, fenceZ } from './ramp.ts'
+import { wireSegments, wireRadius, fences, fenceLength, fenceZ } from './ramp.ts'
 import type { Frame } from './physics.ts'
 
 const metal = (color: number, metalness = 0.65, roughness = 0.28) =>
@@ -238,8 +240,8 @@ function hardware(table: T.Group, body: T.Group, overlay: T.Group, layout: Layou
     opacity: 0.12,
     depthWrite: false,
   })
-  const route = layout === 'workshop' ? ramp : layout === 'returns' ? bankedRamp : []
-  route.forEach(({ vertices, indices }, i) => {
+  const crossing = layout === 'crossover'
+  tracks[layout].forEach(({ vertices, indices }, i) => {
     const g = new T.BufferGeometry()
     g.setAttribute('position', new T.BufferAttribute(vertices, 3))
     g.setIndex(new T.BufferAttribute(indices, 1))
@@ -249,7 +251,26 @@ function hardware(table: T.Group, body: T.Group, overlay: T.Group, layout: Layou
       mesh(body, g, guard)
       return
     }
-    mesh(body, g, i ? skirt : track)
+    if (i > 3) {
+      mesh(body, g, skirt)
+      return
+    }
+    if (crossing && i === 0) {
+      // See the lower lane through just the suspended part of the deck.
+      const span = track.clone()
+      Object.assign(span, { transparent: true, opacity: 0.6, depthWrite: false })
+      const offset = spanOffset
+      g.addGroup(0, offset, 0)
+      g.addGroup(offset, 6, 1)
+      g.addGroup(offset + 6, indices.length - offset - 6, 0)
+      body.add(new T.Mesh(g, [track, span]))
+      // Outline the edges at the actual deck height, below the keeper rails.
+      for (const j of [offset, offset + 3]) {
+        const a = new T.Vector3().fromArray(vertices, j)
+        const b = new T.Vector3().fromArray(vertices, j + 6)
+        mesh(table, new T.TubeGeometry(new T.LineCurve3(a, b), 1, 0.0014, 6), light)
+      }
+    } else mesh(body, g, crossing ? guard : i ? skirt : track)
     if (i) {
       const path: T.Vector3[] = []
       for (let j = 3; j < vertices.length; j += 6) path.push(new T.Vector3().fromArray(vertices, j))
@@ -259,7 +280,11 @@ function hardware(table: T.Group, body: T.Group, overlay: T.Group, layout: Layou
       mesh(table, new T.TubeGeometry(new T.CatmullRomCurve3(path), 128, 0.00125, 6), light)
     } else {
       // Direction markers follow the actual slope of the deck.
-      for (const j of layout === 'returns' ? [3, 7, 11] : [3, 7, 11, 93, 97, 101]) {
+      for (const j of crossing
+        ? [3, 7, 11, 105, 109, 113]
+        : layout === 'returns'
+          ? [3, 7, 11]
+          : [3, 7, 11, 93, 97, 101]) {
         const at = (n: number) =>
           new T.Vector3()
             .fromArray(vertices, n * 6)
@@ -536,6 +561,8 @@ export function workshop(canvas: HTMLCanvasElement, layout: Layout) {
     restZ,
   )
   const ball = mesh(scene, new T.SphereGeometry(radius, 48, 32), metal(0xf3f6ff, 0.83, 0.09))
+  const halo = mesh(scene, new T.RingGeometry(0.016, 0.019, 40).rotateX(-Math.PI / 2), light)
+  const lower = ink(0xffb35f)
   const ballWire = new T.Group()
   wire(ballWire, new T.SphereGeometry(radius, 12, 8))
   overlay.add(ballWire)
@@ -618,6 +645,17 @@ export function workshop(canvas: HTMLCanvasElement, layout: Layout) {
     overlay.visible = debug
     ball.visible = shadow.visible = ballWire.visible = !frame.returning
     ball.position.copy(frame.position)
+    halo.visible = false
+    if (layout === 'crossover' && ball.visible) {
+      const { x, y, z } = frame.position
+      // Leave the lower cue visible through the perspective overlap of both rails.
+      const below =
+        x > bridge.left && x < bridge.right && Math.abs(z - bridge.z) < 0.13 && y < lowerLimit
+      halo.visible = below || y > lowerLimit || (y > radius + 0.001 && nearBase(x, z))
+      halo.material = below ? lower : light
+      halo.position.set(x, y, z)
+      trail.material.color.copy(below ? lower.color : light.color)
+    }
     shadow.visible = ball.visible && ball.position.y >= radius - 0.002
     ball.quaternion.copy(frame.rotation)
     ballWire.position.copy(ball.position)

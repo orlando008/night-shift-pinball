@@ -1,4 +1,5 @@
-import { entry, exit, wireOffset } from './ramp.ts'
+import { center, crossover } from './crossover.ts'
+import { entry, exit, wireOffset, ramp, bankedRamp } from './ramp.ts'
 
 // Metres in the playfield frame. +Z points downhill, +Y points toward the glass.
 export const radius = 0.0135
@@ -113,7 +114,9 @@ export function targetName(i: number) {
 export const targetWidth = 0.036
 export const targetDepth = 0.01
 export const targetHeight = 0.033
-export type Layout = 'workshop' | 'devices' | 'returns'
+export type Layout = 'crossover' | 'workshop' | 'devices' | 'returns'
+// Rendering, inspection and collision registration share the same surfaces.
+export const tracks = { crossover, workshop: ramp, returns: bankedRamp, devices: [] }
 const commonWalls = walls.slice()
 export const wallsFor = (layout: Layout) => (layout === 'workshop' ? walls : commonWalls)
 // Close off the gap behind the target bank with a sloping rubber guide.
@@ -121,7 +124,7 @@ rail([shooterWallX, -0.112], [0.167, -0.075], 0.01, true)
 rail([0.167, -0.075], [0.205, 0.067], 0.01)
 rail([-0.15, -0.033], [-0.158, 0.07], 0.01)
 
-// Keep placement, lane artwork and test shots aligned across the three layouts.
+// Keep placement, lane artwork and test shots aligned across layouts.
 export const placementBounds = { archZ, radius: 0.244, right: shooterWallX, bottom: 0.48 }
 export const laneArrows = [
   { x: -475, outer: true },
@@ -132,7 +135,12 @@ export const laneArrows = [
 export function lowerCover(side: number): Point[] {
   const pivot = pivots[side === 1 ? 1 : 0]
   const edge = pivot + side * 0.078
-  return [[edge, 0.287], [pivot, 0.363], [pivot - side * 0.07, 0.507], [edge, 0.507]]
+  return [
+    [edge, 0.287],
+    [pivot, 0.363],
+    [pivot - side * 0.07, 0.507],
+    [edge, 0.507],
+  ]
 }
 
 export const spinner = {
@@ -149,6 +157,9 @@ export const scoop = { x: 0.083, back: -0.236, front: -0.156, half: 0.028, depth
 export function labFor(layout: Layout) {
   const mouth = layout === 'returns' ? entry + wireOffset : entry
   const presets: Record<string, [string, number, number, number, number]> = {
+    clean: ['Clean shot', 0.016, 0.255, 0.29, -2],
+    weak: ['Weak shot', 0.016, 0.255, 0.19, -1.31],
+    under: ['Underpass', center, 0.12, 0, -1.3],
     ramp: ['Ramp', mouth, 0.12, 0, -2.3],
     rollback: ['Rollback', mouth, 0.12, 0, -0.9],
     pops: ['Bumpers', 0.046, 0.03, 0, -1.5],
@@ -169,6 +180,7 @@ export function labFor(layout: Layout) {
     feed: ['Inlane', -0.19, 0.165, 0, 0.72],
   }
   const labs = {
+    crossover: ['Crossover 01', 'Ball elevation', 'Ramp returns', 'clean', 'weak', 'under', 'left'],
     workshop: [
       'Mechanisms',
       'Drop targets',

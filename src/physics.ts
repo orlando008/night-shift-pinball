@@ -1,3 +1,4 @@
+import { nearBase } from './crossover.ts'
 import { underTrack, nearRamp, wireOffset } from './ramp.ts'
 import { tiles, insideWell } from './devices.ts'
 import { Mechanisms } from './mechanisms.ts'
@@ -82,7 +83,10 @@ export class Machine {
           .setRestitution(0.34),
       )
       wallMap.set(wall, c)
-      if (wall.rubber) this.rubbers.push(c)
+      // A damped guide absorbs the faster downhill feed before the left bat.
+      // A live rubber here bounces the ball across to the opposite flipper.
+      if (layout === 'crossover' && wall === returnGuides[0]) c.setRestitution(0.25)
+      else if (wall.rubber) this.rubbers.push(c)
     }
     for (const [x, z] of dividerTips) {
       w.createCollider(
@@ -162,7 +166,8 @@ export class Machine {
     // A ray can land outside the rails or on a decorative plate with no collider.
     if (
       Math.hypot(x, Math.min(0, z - placementBounds.archZ)) > placementBounds.radius ||
-      x > placementBounds.right || z > placementBounds.bottom - radius
+      x > placementBounds.right ||
+      z > placementBounds.bottom - radius
     )
       return false
     for (const { a, b } of returnGuides) {
@@ -180,7 +185,9 @@ export class Machine {
     if (
       this.layout === 'devices'
         ? insideWell(x, z, radius)
-        : underTrack(x - (this.layout === 'returns' ? wireOffset : 0), z)
+        : this.layout === 'crossover'
+          ? nearBase(x, z)
+          : underTrack(x - (this.layout === 'returns' ? wireOffset : 0), z)
     )
       return false
     if (this.mechanisms.blocked(point)) return false
@@ -259,7 +266,9 @@ export class Machine {
     if (
       this.layout === 'devices'
         ? insideWell(p.x, p.z, radius)
-        : nearRamp(this.layout, p.x, p.z, radius)
+        : this.layout === 'crossover'
+          ? nearBase(p.x, p.z, radius)
+          : nearRamp(this.layout, p.x, p.z, radius)
     )
       return
     this.ball.setTranslation({ x: p.x, y: radius, z: p.z }, true)

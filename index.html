@@ -3,13 +3,14 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>Night Shift · Mechanisms · Phase 2</title>
+    <title>Night Shift · Crossover · Phase 3</title>
   </head>
   <body>
     <header>
       <div class="brand"><i></i><i></i><i></i>NIGHT SHIFT</div>
-      <span class="subtitle">Mechanisms · Phase 2</span>
+      <span id="phase" class="subtitle">Crossover · Phase 3</span>
       <nav id="layouts" aria-label="Test layout">
+        <a href="?lab=crossover" data-layout="crossover">Crossover</a>
         <a href="?lab=workshop" data-layout="workshop">Workshop</a>
         <a href="?lab=devices" data-layout="devices">Devices</a>
         <a href="?lab=returns" data-layout="returns">Returns</a>
@@ -53,6 +54,10 @@
             <span id="metric2">Ramp returns</span><output id="loops">0</output>
           </div>
           <div id="presets" aria-label="Preset test shots"></div>
+          <div id="guide" hidden>
+            <div><span>● On ramp</span><span>● Underneath</span></div>
+            Try <kbd>A</kbd> as the return reaches the left flipper.
+          </div>
         </section>
         <section class="panel keys">
           <h2>Controls</h2>

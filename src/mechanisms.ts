@@ -1,6 +1,8 @@
+import { lowerLimit, inSpan, mouth, start, feed, end } from './crossover.ts'
 import R from '@dimforge/rapier3d-compat'
 import {
   type Layout,
+  tracks,
   pops,
   popRadius,
   targets,
@@ -14,13 +16,11 @@ import {
 } from './table.ts'
 import {
   wireOffset,
-  bankedRamp,
   wireSegments,
   wireRadius,
   fences,
   fenceLength,
   fenceZ,
-  ramp,
   entry,
   exit,
   startZ,
@@ -31,7 +31,10 @@ import {
 import { Rotor, Scoop, posts, bearings, postRadius } from './devices.ts'
 
 const yaw = (a: number) => ({ x: 0, y: Math.sin(a / 2), z: 0, w: Math.cos(a / 2) })
-type Switch = { name: string; fire: (ball: R.RigidBody, before: R.Vector, incoming: R.Vector) => boolean | void }
+type Switch = {
+  name: string
+  fire: (ball: R.RigidBody, before: R.Vector, incoming: R.Vector) => boolean | void
+}
 export class Mechanisms {
   private switches = new Map<number, Switch>()
   private gate: Rotor
@@ -57,7 +60,6 @@ export class Mechanisms {
   ) {
     this.layout = layout
     this.gate = new Rotor(world, true)
-    const track = layout === 'workshop' ? ramp : layout === 'returns' ? bankedRamp : []
     if (layout === 'returns') {
       for (const { x, y, z, angle, length } of wireSegments()) {
         world.createCollider(
@@ -75,7 +77,7 @@ export class Mechanisms {
     }
     // Smooth the deck seams only. The side walls and cover need double-sided
     // contacts for both shots on the track and shots approaching from outside.
-    for (const [i, s] of track.entries()) {
+    for (const [i, s] of tracks[layout].entries()) {
       world.createCollider(
         R.ColliderDesc.trimesh(
           s.vertices,
@@ -153,7 +155,9 @@ export class Mechanisms {
         pair(c, targetName(i), (_ball, _before, incoming) => {
           if (drop) {
             // A resting ball touching the plate should not count as a strike.
-            const normalSpeed = Math.abs(incoming.x * Math.sin(angle) + incoming.z * Math.cos(angle))
+            const normalSpeed = Math.abs(
+              incoming.x * Math.sin(angle) + incoming.z * Math.cos(angle),
+            )
             if (normalSpeed < 0.12 || this.dropping[i] || this.travel[i] > 0) return false
             this.dropping[i] = true
             if (this.dropping.every(Boolean)) this.resetBank = this.tick + 240
@@ -223,6 +227,28 @@ export class Mechanisms {
     if (this.spinner) this.turns += (this.spinner.body.angvel().x * dt) / (2 * Math.PI)
     if (!ball.isEnabled() || this.layout === 'devices') return events
     const q = ball.translation()
+    if (this.layout === 'crossover') {
+      if (Math.abs(q.x - mouth) < 0.04) {
+        if (p.z >= start && q.z < start) this.stage = 1
+        if (p.z < start && q.z >= start && this.stage) {
+          this.record('Rollback', events)
+          this.stage = 0
+        }
+      }
+      if (inSpan(q.x, q.z) && !inSpan(p.x, p.z)) {
+        if (q.y < lowerLimit) this.record('Underpass', events)
+        else if (this.stage === 1) {
+          this.stage = 2
+          this.record('Overpass', events)
+        }
+      }
+      if (this.stage === 2 && p.z < end && q.z >= end && Math.abs(q.x - feed) < 0.024) {
+        this.stage = 0
+        this.loops++
+        this.record('Ramp return', events)
+      }
+      return events
+    }
     const localX = q.x - (this.layout === 'returns' ? wireOffset : 0)
     if (p.z >= startZ && q.z < startZ && Math.abs(localX - entry) < 0.035) this.stage = 1
     if (this.stage === 1 && q.z < bendZ && q.y > 0.05) this.stage = 2

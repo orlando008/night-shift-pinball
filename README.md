@@ -23,6 +23,28 @@ are in metres. The slope setting rotates gravity relative to the cabinet.
 The ball is dynamic. The plunger and flippers are kinematic with contact
 response handled by Rapier. The cabinet uses shared geometry in `src/table.ts`.
 
+## Phase 3 playtest · Crossover 01
+
+Open the single HTML build in a desktop browser. It starts on **Crossover**
+with the fixed **Table** camera at **1×**. Keep the default physics for these
+checks. The presets set the initial position and velocity only. The same
+simulation handles a flipper shot or a plunger launch.
+
+- **Clean shot** enters the mint ramp on the right, crosses above the open
+  lane, then descends to the left inlane. Tap **A** as the ball rolls along
+  the left bat. The return counter increments at the exit, before the flip.
+- **Weak shot** takes the same line, slows on the incline and rolls back
+  out of the mouth. Look for **Rollback** before the next sling contact.
+- **Underpass** follows the amber guide up and back under the bridge. Watch
+  for 0 mm elevation and an unchanged return count.
+- **Left feed** puts the ball in the inlane for manual aiming practice.
+  Use **R** to go back to the plunger.
+
+The ring and trail distinguish the elevated mint route from the amber
+approach under the span. The collision overlay and replay are available
+for closer inspection. Timing, visibility and the feel of the left return
+are the playtest questions for this first layout.
+
 ## Phase 2 playtest
 
 Choose a component layout in the header. Switching layouts loads a fresh
@@ -63,7 +85,7 @@ them. Select **Orbit** and **0.25×** before firing for a closer look.
 - **Up wires** rolls a ball up the wireform from the bottom. **Inlane**
   tests the final feed separately. Only complete forward trips count.
 
-For all three layouts, replay includes the moving hardware. The workshop
+For all layouts, replay includes the moving hardware. The workshop
 intentionally has no scoring or final art. Run `npm run soak` for 80 simulated
 launches per layout in addition to the shorter regression suite. The soak
 checks containment, gate returns, stalls and component contacts at default
