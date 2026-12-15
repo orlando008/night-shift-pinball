@@ -549,7 +549,22 @@ input[type='range'] {
   background: #17443e;
   box-shadow: inset 0 0 0 1px #277467;
 }
-@media (max-width: 990px) {
+#guide {
+  margin-top: 12px;
+  font-size: 13px;
+  color: #b6c8d7;
+  line-height: 1.5;
+}
+#guide div {
+  display: flex;
+  gap: 14px;
+  margin-bottom: 8px;
+  color: var(--mint);
+}
+#guide span + span {
+  color: #ffb35f;
+}
+@media (max-width: 1080px) {
   .subtitle {
     display: none;
   }
@@ -557,7 +572,7 @@ input[type='range'] {
     margin-left: 4px;
   }
   #layouts a {
-    padding-inline: 10px;
+    padding-inline: 7px;
   }
 }
 @media (max-width: 760px) {

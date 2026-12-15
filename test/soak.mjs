@@ -6,7 +6,7 @@ import { shooterWallX } from '../src/table.ts'
 
 await R.init()
 const launches = 80
-for (const layout of ['workshop', 'devices', 'returns']) {
+for (const layout of ['workshop', 'devices', 'returns', 'crossover']) {
   const m = new Machine(layout)
   const hits = new Map()
   try {
@@ -54,7 +54,9 @@ for (const layout of ['workshop', 'devices', 'returns']) {
         ? ['Pop 1', 'Drop 1', 'Stand-up 1', 'Ramp return']
         : layout === 'devices'
           ? ['Spinner', 'Post 1', 'Scoop', 'Eject']
-          : ['Ramp return']
+          : layout === 'crossover'
+            ? ['Overpass', 'Underpass', 'Rollback', 'Ramp return']
+            : ['Ramp return']
     for (const id of [...expected, 'Gate', 'Right sling', 'Left sling'])
       assert.ok(hits.has(id), layout + ' missed ' + id)
     console.log(layout, launches, 'launches', Object.fromEntries(hits))

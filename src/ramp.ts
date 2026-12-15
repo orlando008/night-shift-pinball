@@ -8,7 +8,16 @@ export const bendZ = -0.245
 export const endZ = 0.072
 export const rise = 0.05
 export const lip = 0.033
-const sections: { x: number; y: number; z: number; nx: number; nz: number; half: number }[] = []
+export type Section = {
+  x: number
+  y: number
+  z: number
+  nx: number
+  nz: number
+  half: number
+  bank?: number
+}
+const sections: Section[] = []
 const ease = (t: number) => (1 - Math.cos(Math.PI * t)) / 2
 for (let i = 0; i <= 32; i++) {
   const t = i / 32
@@ -57,24 +66,18 @@ function returnY(i: number) {
   if (i <= 80) return rise - 0.018 * Math.sin((Math.PI * (i - 32)) / 96)
   return (rise - 0.018) * (1 - ease((i - 80) / 40))
 }
-function ribbon(side: number, cover = false, banked = false) {
+// Two points at each station describe a deck, guard or vertical wall.
+function strip(path: Section[], side: number, cover = false, raised = false) {
   const vertices: number[] = [],
     indices: number[] = []
-  for (const { x, y, z, nx, nz, half } of sections) {
+  for (const { x, y, z, nx, nz, half, bank = 0 } of path) {
     const j = vertices.length / 3
-    const index = j / 2
-    if (banked && index > 84) break
-    // Tilt up the outside of the bend, smoothly unwinding before the rail transfer.
-    const bank =
-      banked && index >= 32 && index <= 80
-        ? Math.sin((Math.PI * (index - 32)) / 48) ** 2 * Math.tan(Math.PI / 20)
-        : 0
     for (const edge of [-1, 1]) {
       const d = half * (side || edge)
-      const deckY = banked ? returnY(index) + bank * d : y
+      const deckY = y + bank * d
       vertices.push(
-        x + nx * d + (banked ? wireOffset : 0),
-        side ? (edge < 0 ? 0 : deckY + lip) : deckY + (cover ? lip : 0),
+        x + nx * d,
+        side ? (edge < 0 ? (raised ? deckY : 0) : deckY + lip) : deckY + (cover ? lip : 0),
         z + nz * d,
       )
     }
@@ -82,7 +85,15 @@ function ribbon(side: number, cover = false, banked = false) {
   }
   return { vertices: new Float32Array(vertices), indices: new Uint32Array(indices) }
 }
-export const ramp = [ribbon(0), ribbon(-1), ribbon(1), ribbon(0, true)]
+export function channel(path: Section[], raised = false) {
+  return [
+    strip(path, 0),
+    strip(path, -1, false, raised),
+    strip(path, 1, false, raised),
+    strip(path, 0, true),
+  ]
+}
+export const ramp = channel(sections)
 
 // Point-in-strip test for placement below elevated parts of the track.
 export function underTrack(x: number, z: number) {
@@ -96,7 +107,7 @@ export function underTrack(x: number, z: number) {
 // The correction is bypassed only over the projected deck or wire return,
 // plus enough clearance for the edge of the ball to touch the track.
 type EdgePoint = [number, number]
-function footprint(offset: number, wire: boolean) {
+export function footprint(sections: Section[], offset = 0, wire = false) {
   const edge = (i: number, sign: number): EdgePoint => {
     const { x, z, nx, nz, half } = sections[i]
     const width = wire && i > 84 ? 0.021 + wireRadius : half
@@ -114,12 +125,17 @@ function footprint(offset: number, wire: boolean) {
   })
 }
 
-export const bankedRamp = [
-  ribbon(0, false, true),
-  ribbon(-1, false, true),
-  ribbon(1, false, true),
-  ribbon(0, true, true),
-]
+export const bankedRamp = channel(
+  sections.slice(0, 85).map((s, index) => ({
+    ...s,
+    x: s.x + wireOffset,
+    y: returnY(index),
+    bank:
+      index >= 32 && index <= 80
+        ? Math.sin((Math.PI * (index - 32)) / 48) ** 2 * Math.tan(Math.PI / 20)
+        : 0,
+  })),
+)
 export type WirePoint = [number, number, number]
 export const wireRadius = 0.0025
 // Two running rails support the ball. Two side rails and one keeper contain it.
@@ -153,18 +169,23 @@ export const fences = [exit + wireOffset - 0.024, exit + wireOffset + 0.024]
 export const fenceZ = (sections[84].z + endZ) / 2
 export const fenceLength = endZ - sections[84].z
 
-
-const footprints = { workshop: footprint(0, false), returns: footprint(wireOffset, true) }
+const footprints = { workshop: footprint(sections), returns: footprint(sections, wireOffset, true) }
 export function nearRamp(layout: keyof typeof footprints, x: number, z: number, margin: number) {
-  return footprints[layout].some(({ corners, left, right, top, bottom }) => {
+  return overlaps(footprints[layout], x, z, margin)
+}
+export function overlaps(area: ReturnType<typeof footprint>, x: number, z: number, margin: number) {
+  return area.some(({ corners, left, right, top, bottom }) => {
     if (x < left - margin || x > right + margin || z < top - margin || z > bottom + margin)
       return false
-    let positive = false, negative = false
+    let positive = false,
+      negative = false
     for (let i = 0; i < corners.length; i++) {
       const [ax, az] = corners[i]
       const [bx, bz] = corners[(i + 1) % corners.length]
-      const dx = bx - ax, dz = bz - az
-      const px = x - ax, pz = z - az
+      const dx = bx - ax,
+        dz = bz - az
+      const px = x - ax,
+        pz = z - az
       const cross = dx * pz - dz * px
       positive ||= cross > 0
       negative ||= cross < 0
