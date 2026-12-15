@@ -1,10 +1,11 @@
+import { returnGrid } from './return-path.mjs'
 import test from 'node:test'
 import { scan } from './timing.mjs'
 import assert from 'node:assert/strict'
 import R from '@dimforge/rapier3d-compat'
 import { Machine, dt } from '../src/physics.ts'
 import { radius, labFor, glass } from '../src/table.ts'
-import { bridge, center, crossover, mouth, feed, start, end, inSpan } from '../src/crossover.ts'
+import { bridge, center, crossover, brake, mouth, feed, start, end, inSpan } from '../src/crossover.ts'
 
 await R.init()
 function preset(t, id) {
@@ -109,7 +110,7 @@ test('the open lane clears the bridge in both directions without a ramp return',
 // the coached timing. A second, unrelated window cannot hide a regression.
 for (const [label, id, from, to, coached, minimum, cradle] of [
   ['normal feed', 'left', 110, 180, 144, 80, false],
-  ['ramp return', 'clean', 490, 575, 533, 60, false],
+  ['ramp return', 'clean', 560, 660, 603, 60, false],
   ['cradle release', 'left', 175, 225, 199, 50, true],
 ]) {
   test(`left flipper ramp window from a ${label} is at least ${minimum} ms`, () => {
@@ -119,6 +120,54 @@ for (const [label, id, from, to, coached, minimum, cradle] of [
     const detail = `${label}: ${runs.join(', ') || 'no direct returns'}`
     assert.ok(longest >= minimum, detail)
     const hit = windows.find((w) => w.first <= coached && coached <= w.last)
-    assert.ok(hit && hit.ms === longest, `${detail}, expected longest window around tick ${coached}`)
+    assert.ok(
+      hit && hit.ms === longest,
+      `${detail}, expected longest window around tick ${coached}`,
+    )
   })
 }
+
+test('the ramp delivers every slope and strength combination without an outlane or near-stop', () => {
+  for (const { slope, strength, outcome } of returnGrid()) {
+    assert.equal(outcome, 'clean', `slope ${slope}°, strength ${strength}×: ${outcome}`)
+  }
+})
+
+test('the magnet pulses for 300 ms on exit and replay retains its state', (t) => {
+  const m = preset(t, 'clean')
+  const damping = () => [m.ball.linearDamping(), m.ball.angularDamping()]
+  const free = damping()
+  let braked = false
+  while (m.ticks < 600 && !m.mechanisms.loops) {
+    assert.equal(m.frame().magnetActive, false)
+    m.step()
+    if (m.ball.linearDamping() === brake.descent) {
+      assert.equal(m.ball.angularDamping(), brake.descent)
+      braked = true
+    }
+  }
+  assert.ok(braked)
+  assert.equal(m.mechanisms.loops, 1)
+  const recorded = m.frame()
+  for (let i = 0; i < 72; i++) {
+    assert.equal(m.frame().magnetActive, true)
+    assert.deepEqual(damping(), [brake.magnet, brake.magnet])
+    m.step()
+  }
+  assert.equal(m.frame().magnetActive, false)
+  assert.deepEqual(damping(), free)
+  assert.equal(recorded.magnetActive, true)
+})
+
+test('resetting during a pulse restores free rolling before the first step of a new shot', (t) => {
+  const m = preset(t, 'clean')
+  const free = [m.ball.linearDamping(), m.ball.angularDamping()]
+  while (m.ticks < 600 && !m.mechanisms.loops) m.step()
+  assert.equal(m.frame().magnetActive, true)
+  m.place(feed, end + 0.045, 0, 0.55)
+  for (let i = 0; i < 40; i++) {
+    assert.equal(m.frame().magnetActive, false)
+    assert.deepEqual([m.ball.linearDamping(), m.ball.angularDamping()], free)
+    m.step()
+  }
+})

@@ -31,9 +31,9 @@ checks. The presets set the initial position and velocity only. The same
 simulation handles a flipper shot or a plunger launch.
 
 - **Clean shot** enters the mint ramp just right of center, crosses above the open
-  lane, then slows through a small bend and feeds the left inlane. Tap **A**
-  as the ball reaches the outer third of the left flipper. The return
-  counter increments at the ramp exit, before the flip.
+  lane and slows on the straight descent. At the exit, the return counter
+  increments and the lane lights flash for the 0.3-second magnet pulse.
+  Tap **A** as the ball reaches the outer third of the left flipper.
 - **Weak shot** takes the same line, slows on the incline and rolls back
   out of the mouth. Look for **Rollback** before the next sling contact.
 - **Underpass** follows the amber guide up and back under the bridge. Watch
@@ -59,12 +59,27 @@ after a two-second hold for the cradle test.
 | Shot | Longest continuous window (ticks) | Width | Test minimum |
 | --- | --- | ---: | ---: |
 | Left feed | 133–155 | 96 ms | 80 ms |
-| Clean shot follow-up | 523–544 | 92 ms | 60 ms |
+| Clean shot follow-up | 595–612 | 75 ms | 60 ms |
 | Left feed after a cradle | 192–206 | 63 ms | 50 ms |
+
+The clean-shot follow-up has a second run at 614–622 (38 ms) after a
+one-tick rollback at 613, so presses from 595 to 622 nearly all make the ramp.
 
 These are simulated input windows. Browser and keyboard latency can affect
 how the timing feels. Tests allow the window edges to move while checking
 that the window around the suggested press stays wide enough.
+
+### Return consistency
+
+The ramp brake and switched magnet use Rapier damping on both speed and
+spin. They do not steer the ball. The exit switch starts a 72-tick pulse
+in the left lane. Placing or serving a ball cancels the pulse. Replay uses
+the recorded lamp state.
+
+Run `node test/return-check.mjs` to check the exit angle and delivery
+across five slopes and eleven shot strengths, then scan follow-up timing
+under different slope and flipper settings. The default timing windows
+above are specific to the stock physics settings.
 
 ## Phase 2 playtest
 

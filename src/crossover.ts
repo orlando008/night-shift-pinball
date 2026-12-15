@@ -6,7 +6,6 @@ export const mouth = 0.012,
   crest = 0.058,
   mouthHalf = 0.054,
   feed = -0.188,
-  exitHalf = 0.016,
   start = 0.025,
   end = 0.026
 const turn = 0.076,
@@ -54,19 +53,14 @@ path.push({ x: bridge.left, z: bridge.z, y: 0.039, nx: 0, nz: -1, half })
 elbow(bridge.left, true)
 for (let i = 1; i <= 40; i++) {
   const t = i / 40
-  // The return bends against the rails to shed speed, then narrows into
-  // a straight channel that aligns the ball with the inlane.
-  const offset = 0.014 * Math.max(0, 1 - Math.abs(t - 0.5) / 0.125)
-  const taper = Math.min(1, Math.max(0, (t - 0.625) / 0.25))
-  path.push({
-    x: feed + offset,
-    z: bend + (end - bend) * t,
-    y: 0.033 * (1 - ease(t)),
-    nx: -1,
-    nz: 0,
-    half: half - (half - exitHalf) * taper,
-  })
+  path.push({ x: feed, z: bend + (end - bend) * t, y: 0.033 * (1 - ease(t)), nx: -1, nz: 0, half })
 }
+
+// Ball brake for the return. Rapier's linear damping alone leaves the spin
+// untouched, and the ball then skids into the bat, so spin is damped as well.
+// The descent brake is always on. The magnet below the lane pulses for a moment
+// after the exit switch, so only a ramp return is slowed on the playfield.
+export const brake = { descent: 4, magnet: 6, pulse: 72, lane: 0.03, top: -0.17 }
 
 // Close the space below each approach, including the vertical end facing
 // the lower lane. The central span has no skirt or deck-level collider.

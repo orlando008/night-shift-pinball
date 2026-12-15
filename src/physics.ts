@@ -1,4 +1,4 @@
-import { nearBase } from './crossover.ts'
+import { nearBase, brake, feed, end } from './crossover.ts'
 import { underTrack, nearRamp, wireOffset } from './ramp.ts'
 import { tiles, insideWell } from './devices.ts'
 import { Mechanisms } from './mechanisms.ts'
@@ -28,6 +28,7 @@ import {
 
 export const dt = 1 / 240
 export const defaults = { slope: 6.5, gravity: 9.81, friction: 0.24, bounce: 0.65, power: 1 }
+const freeDamping = { linear: 0.055, angular: 0.075 }
 const zero = { x: 0, y: 0, z: 0 }
 const yaw = (a: number) => ({ x: 0, y: Math.sin(a / 2), z: 0, w: Math.cos(a / 2) })
 export type Frame = ReturnType<Machine['frame']>
@@ -51,6 +52,7 @@ export class Machine {
   springSpeed = 0
   returning = 0
   drains = 0
+  private magnetUntil = 0
   ticks = 0
   impact = 0
   private previousSpeed = zero
@@ -116,8 +118,8 @@ export class Machine {
     this.ball = w.createRigidBody(
       R.RigidBodyDesc.dynamic()
         .setCcdEnabled(true)
-        .setLinearDamping(0.055)
-        .setAngularDamping(0.075)
+        .setLinearDamping(freeDamping.linear)
+        .setAngularDamping(freeDamping.angular)
         .setCanSleep(false),
     )
     w.createCollider(
@@ -205,6 +207,9 @@ export class Machine {
 
   place(x: number, z: number, vx = 0, vz = 0) {
     this.mechanisms.reset((this.settings.slope * Math.PI) / 180)
+    this.magnetUntil = 0
+    // Clear both values before Rapier takes the first step of the next shot.
+    this.setDamping()
     this.returning = 0
     this.ball.setEnabled(true)
     this.ball.setTranslation({ x, y: radius + 0.0001, z }, true)
@@ -246,6 +251,7 @@ export class Machine {
     })
     if (this.returning) return events
     const p = this.ball.translation()
+    if (this.layout === 'crossover') this.updateBrake(p, events)
     const v = this.ball.linvel()
     this.settle(p, v)
     this.impact = Math.hypot(v.x - this.previousSpeed.x, v.z - this.previousSpeed.z)
@@ -256,6 +262,25 @@ export class Machine {
       this.ball.setEnabled(false)
     }
     return events
+  }
+
+  // Slow a ramp return evenly, without changing its direction, so it reaches the
+  // left bat at about the speed of an inlane feed.
+  private updateBrake(b: R.Vector, events: string[]) {
+    if (events.includes('Ramp return')) this.magnetUntil = this.ticks + brake.pulse
+    const lane = Math.abs(b.x - feed) < brake.lane
+    const damping =
+      lane && b.z > brake.top && b.z < end && b.y > radius + 0.001
+        ? brake.descent
+        : lane && b.z >= end && this.ticks < this.magnetUntil
+          ? brake.magnet
+          : undefined
+    this.setDamping(damping)
+  }
+
+  private setDamping(damping?: number) {
+    this.ball.setLinearDamping(damping ?? freeDamping.linear)
+    this.ball.setAngularDamping(damping ?? freeDamping.angular)
   }
 
   // Correct short vertical kicks from floor penetration after a flipper or rubber hit.
@@ -281,6 +306,7 @@ export class Machine {
     return {
       ...this.mechanisms.frame(),
       tick: this.ticks,
+      magnetActive: this.ticks < this.magnetUntil,
       position: this.ball.translation(),
       rotation: this.ball.rotation(),
       speed: Math.hypot(v.x, v.y, v.z),

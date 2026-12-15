@@ -6,7 +6,7 @@ import { scan } from './timing.mjs'
 await R.init()
 for (const [label, id, from, to, cradle] of [
   ['left feed', 'left', 90, 200, false],
-  ['ramp return', 'clean', 420, 610, false],
+  ['ramp return', 'clean', 540, 700, false],
   ['cradle release', 'left', 150, 260, true],
 ]) {
   const { line, windows } = scan(id, from, to, cradle)

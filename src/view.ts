@@ -1,4 +1,4 @@
-import { bridge, nearBase, spanOffset, lowerLimit } from './crossover.ts'
+import { bridge, feed, end, nearBase, spanOffset, lowerLimit } from './crossover.ts'
 import * as T from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
@@ -380,7 +380,17 @@ function hardware(table: T.Group, body: T.Group, overlay: T.Group, layout: Layou
     indicator.rotation.y = angle
     return { plate, debug, indicator, name }
   })
+  // Flush inserts either side of the return show the 300 ms pulse, including replay.
+  const brakeLamp = ink(0x354b5c)
+  if (layout === 'crossover') {
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < 3; i++) {
+        box(table, brakeLamp, feed + side * 0.022, 0.0003, end + 0.027 + i * 0.022, 0.005, 0.0004, 0.016)
+      }
+    }
+  }
   return (f: Frame) => {
+    brakeLamp.color.setHex(f.magnetActive ? 0xfff9c0 : 0x354b5c)
     arm.rotation.x = gateWire.rotation.x = f.gateAngle
     vane.rotation.x = vaneWire.rotation.x = f.spinnerAngle
     platform.position.y = liftWire.position.y = f.lift
