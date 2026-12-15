@@ -1,7 +1,7 @@
 import './style.css'
 import R from '@dimforge/rapier3d-compat'
 import { Machine, defaults, dt, type Frame } from './physics.ts'
-import { length, archZ, pivots, pivotZ, stroke } from './table.ts'
+import { stroke, radius, labFor, type Layout } from './table.ts'
 import { workshop } from './view.ts'
 
 const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
@@ -11,9 +11,17 @@ const message = el('message')
 
 async function start() {
   await R.init()
-  const sim = new Machine()
+  const requested = new URLSearchParams(location.search).get('lab')
+  for (const link of document.querySelectorAll<HTMLAnchorElement>('[data-layout]')) {
+    const url = new URL(location.href)
+    url.searchParams.set('lab', link.dataset.layout!)
+    link.href = url.href
+  }
+  const layout: Layout = requested === 'devices' || requested === 'returns' ? requested : 'workshop'
+  document.querySelector('[data-layout="' + layout + '"]')!.setAttribute('aria-current', 'page')
+  const sim = new Machine(layout)
   const canvas = el<HTMLCanvasElement>('scene')
-  const view = workshop(canvas)
+  const view = workshop(canvas, layout)
   const graph = el<HTMLCanvasElement>('graph').getContext('2d')!
   let paused = false,
     placing = false,
@@ -52,10 +60,10 @@ async function start() {
       key.classList.toggle('active', active.has(key.dataset.key!))
     }
     if (paused || playback !== null || placing) return
-    if ((active.has('ShiftLeft') && !sim.held[0]) || (active.has('ShiftRight') && !sim.held[1]))
+    if ((active.has('KeyA') && !sim.held[0]) || (active.has('KeyL') && !sim.held[1]))
       sound(238, 0.055)
-    sim.held[0] = active.has('ShiftLeft')
-    sim.held[1] = active.has('ShiftRight')
+    sim.held[0] = active.has('KeyA')
+    sim.held[1] = active.has('KeyL')
     sim.pulling = active.has('Space')
   }
   function release() {
@@ -96,16 +104,16 @@ async function start() {
     if (volume?.state === 'suspended') void volume.resume()
   }
   const bindings: Record<string, string> = {
-    KeyA: 'ShiftLeft',
-    KeyL: 'ShiftRight',
-    ArrowLeft: 'ShiftLeft',
-    ArrowRight: 'ShiftRight',
+    ShiftLeft: 'KeyA',
+    ShiftRight: 'KeyL',
+    ArrowLeft: 'KeyA',
+    ArrowRight: 'KeyL',
   }
   window.addEventListener('keydown', (e) => {
     if (e.altKey || e.metaKey || e.ctrlKey) return
     if (e.target instanceof HTMLInputElement && e.code.startsWith('Arrow')) return
     const code = bindings[e.code] ?? e.code
-    if (!['ShiftLeft', 'ShiftRight', 'Space', 'KeyP', 'KeyR', 'Escape'].includes(code)) return
+    if (!['KeyA', 'KeyL', 'Space', 'KeyP', 'KeyR', 'Escape'].includes(code)) return
     e.preventDefault()
     if (e.repeat) return
     enableSound()
@@ -176,20 +184,7 @@ async function start() {
   canvas.addEventListener('pointerdown', (e) => {
     if (!placing) return
     const p = view.pick(e)
-    if (
-      !p ||
-      Math.hypot(p.x, Math.min(0, p.z - archZ)) > 0.244 ||
-      p.x > 0.194 ||
-      p.z > 0.321 - Math.max(0, Math.abs(p.x + 0.02) - 0.11) * 0.66 ||
-      pivots.some((x, i) => {
-        const side = i === 0 ? 1 : -1
-        const dx = side * (p.x - x),
-          dz = p.z - pivotZ,
-          a = sim.angles[i]
-        const along = Math.max(0, Math.min(length, dx * Math.cos(a) + dz * Math.sin(a)))
-        return Math.hypot(dx - along * Math.cos(a), dz - along * Math.sin(a)) < 0.027
-      })
-    ) {
+    if (!p || !sim.canPlace(p.x, p.z)) {
       notify('Choose open playfield')
       return
     }
@@ -199,6 +194,27 @@ async function start() {
     launch(false)
   })
   button('fire').onclick = () => launch(true)
+
+  const { title, first, second, shots } = labFor(layout)
+  el('labTitle').textContent = title
+  el('metric1').textContent = first
+  el('metric2').textContent = second
+  for (const { id, preset: [label, x, z, vx, vz] } of shots) {
+    const b = document.createElement('button')
+    b.dataset.shot = id
+    b.textContent = label
+    el('presets').append(b)
+    b.onclick = () => {
+      enableSound()
+      playback = null
+      paused = false
+      expiry = 0
+      history = []
+      setPlacement(false)
+      sim.place(x, z, vx, vz)
+      if (matchMedia('(max-width:760px)').matches) window.scrollTo(0, 0)
+    }
+  }
 
   const refresh: (() => void)[] = []
   function slider<T extends Record<string, number>>(
@@ -215,10 +231,14 @@ async function start() {
     row.className = 'slider'
     row.innerHTML =
       '<label for="' +
+      parent +
+      '-' +
       key +
       '">' +
       name +
       '<output></output></label><input type="range" id="' +
+      parent +
+      '-' +
       key +
       '">'
     const input = row.querySelector('input')!
@@ -284,8 +304,20 @@ async function start() {
       } else {
         acc += elapsed
         while (acc >= dt) {
-          sim.step()
-          if (sim.impact > 0.45) sound(360 + sim.impact * 70, Math.min(0.08, sim.impact * 0.026))
+          const events = sim.step()
+          for (const event of events)
+            sound(
+              event === 'Ramp return'
+                ? 1550
+                : event.startsWith('Pop')
+                  ? 880
+                  : event.endsWith('sling')
+                    ? 310
+                    : 1130,
+              0.055,
+            )
+          if (!events.length && sim.impact > 0.45)
+            sound(360 + sim.impact * 70, Math.min(0.08, sim.impact * 0.026))
           if (sim.ticks % 2 === 0) {
             history.push(sim.frame())
             if (history.length > 960) history.shift()
@@ -306,6 +338,14 @@ async function start() {
       plot(idx)
       el('speed').textContent = frame.returning ? '0.00' : frame.speed.toFixed(2)
       el('rpm').textContent = (frame.returning ? 0 : Math.round(frame.rpm)) + ' rpm'
+      el('contact').textContent = frame.recent
+      el('drops').textContent =
+        layout === 'devices'
+          ? Math.round((frame.spinnerSpeed * 30) / Math.PI) + ' rpm'
+          : layout === 'returns'
+            ? Math.max(0, Math.round((frame.position.y - radius) * 1000)) + ' mm'
+            : frame.dropped.filter(Boolean).length + ' / ' + frame.dropped.length
+      el('loops').textContent = layout === 'devices' ? frame.scoop : String(frame.loops)
       el('drains').textContent = String(frame.drains)
       el('charge').textContent = el('meter').style.width =
         Math.round((frame.compression / stroke) * 100) + '%'

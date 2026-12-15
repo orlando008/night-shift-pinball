@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { walls, arch, type Point } from './table.ts'
+import { wallsFor, type Layout, arch, laneArrows, type Point } from './table.ts'
 
 function texture(width: number, height: number, paint: (ctx: CanvasRenderingContext2D) => void) {
   const canvas = document.createElement('canvas')
@@ -33,7 +33,7 @@ export function studio() {
   return env
 }
 
-export function deck() {
+export function deck(layout: Layout) {
   return texture(1120, 2200, (c) => {
     c.translate(560, 1100)
     const wash = c.createRadialGradient(-40, -200, 0, -40, -200, 1180)
@@ -52,8 +52,8 @@ export function deck() {
       c.stroke()
     }
     c.save()
-    c.translate(-40, -80)
-    for (let i = -55; i <= 60; i++) {
+    c.translate(-40, 262)
+    for (let i = -65; i <= 40; i++) {
       const col = i % 5 === 0 ? '#91caf129' : '#91caf10f'
       line(
         [
@@ -66,7 +66,7 @@ export function deck() {
       if (i >= -24 && i <= 22)
         line(
           [
-            [i * 20, -1030],
+            [i * 20, -1360],
             [i * 20, 1100],
           ],
           col,
@@ -91,13 +91,15 @@ export function deck() {
         )
       }
     }
-    for (const r of [220, 206, 124]) {
+    for (const r of [153, 144, 88]) {
       c.beginPath()
       c.arc(0, 0, r, 0, Math.PI * 2)
       c.strokeStyle = '#7897a84a'
       c.lineWidth = 2
       c.stroke()
     }
+    c.save()
+    c.scale(0.7, 0.7)
     for (let i = 0; i < 120; i++) {
       c.rotate(Math.PI / 60)
       line(
@@ -121,6 +123,7 @@ export function deck() {
         22,
       )
     }
+    c.restore()
     c.restore()
     for (let side of [-1, 1]) {
       const edge = side === -1 ? -483 : 386
@@ -161,7 +164,7 @@ export function deck() {
       )
     }
     // Soft contact shade and a fine reference line around the inner perimeter.
-    for (const w of walls) {
+    for (const w of wallsFor(layout)) {
       c.shadowBlur = 26
       c.shadowColor = '#000'
       line(
@@ -182,10 +185,55 @@ export function deck() {
     c.fillStyle = '#adc2ceaa'
     c.font = 'bold 23px monospace'
     c.textAlign = 'center'
-    c.fillText('N I G H T   S H I F T', -40, -670)
+    c.fillText('N I G H T   S H I F T', 0, -840)
     c.fillStyle = '#688694'
     c.font = '18px monospace'
-    c.fillText('P H Y S I C S   /   0 1', -40, -626)
+    c.fillText('M E C H A N I S M S   /   0 2', 0, -800)
+    for (const { x, outer } of laneArrows) {
+      for (let i = 0; i < 3; i++) {
+        const z = 408 + i * 35
+        line(
+          [
+            [x - 18, z],
+            [x, z + 12],
+            [x + 18, z],
+          ],
+          outer ? '#ff794699' : '#6cf9d797',
+          6,
+        )
+      }
+      if (outer) {
+        c.save()
+        c.translate(x, 695)
+        c.rotate(Math.PI / 2)
+        c.fillStyle = '#ff7946cc'
+        c.font = 'bold 23px monospace'
+        c.fillText('O U T', 0, 8)
+        c.restore()
+      }
+    }
+    if (layout === 'devices') {
+      for (const [x, z, title] of [
+        [-204, -208, 'SPINNER'],
+        [166, -208, 'SCOOP'],
+      ] as const) {
+        c.font = 'bold 23px monospace'
+        c.fillStyle = '#b2e3ed'
+        c.fillText(title, x, z)
+        for (let j = 0; j < 3; j++) {
+          const y = z + 46 + j * 37
+          line(
+            [
+              [x - 26, y],
+              [x, y - 14],
+              [x + 26, y],
+            ],
+            '#6cf9d7ad',
+            7,
+          )
+        }
+      }
+    }
     c.fillStyle = '#080e13'
     c.fillRect(-240, 927, 400, 150)
   })

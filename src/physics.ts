@@ -1,6 +1,17 @@
+import { underTrack, nearRamp, wireOffset } from './ramp.ts'
+import { tiles, insideWell } from './devices.ts'
+import { Mechanisms } from './mechanisms.ts'
 import R from '@dimforge/rapier3d-compat'
 import {
-  walls,
+  placementBounds,
+  returnGuides,
+  dividerTips,
+  tipRadius,
+  railHeight,
+  wallsFor,
+  type Layout,
+  slings,
+  type Wall,
   wallPose,
   paddle,
   pivots,
@@ -22,9 +33,13 @@ export type Frame = ReturnType<Machine['frame']>
 
 export class Machine {
   world = new R.World(zero)
+  private collisionEvents = new R.EventQueue(true)
   settings = { ...defaults }
   ball: R.RigidBody
-  floor: R.Collider
+  mechanisms: Mechanisms
+  floors: R.Collider[]
+  layout: Layout
+  private angularSpeed = [0, 0]
   rubbers: R.Collider[] = []
   held = [false, false]
   pulling = false
@@ -39,15 +54,25 @@ export class Machine {
   impact = 0
   private previousSpeed = zero
 
-  constructor() {
+  constructor(layout: Layout = 'workshop') {
+    this.layout = layout
     const w = this.world
     w.timestep = dt
     w.lengthUnit = 0.05
     w.maxCcdSubsteps = 5
     w.numSolverIterations = 8
-    this.floor = w.createCollider(R.ColliderDesc.cuboid(0.28, 0.01, 0.55).setTranslation(0, -0.01, 0))
+    this.floors = tiles(layout === 'devices').map(([x, z, u, v]) =>
+      w.createCollider(
+        R.ColliderDesc.cuboid((u - x) / 2, 0.01, (v - z) / 2).setTranslation(
+          (u + x) / 2,
+          -0.01,
+          (v + z) / 2,
+        ),
+      ),
+    )
     w.createCollider(R.ColliderDesc.cuboid(0.28, 0.005, 0.55).setTranslation(0, glass + 0.005, 0))
-    for (const wall of walls) {
+    const wallMap = new Map<Wall, R.Collider>()
+    for (const wall of wallsFor(layout)) {
       const p = wallPose(wall)
       const c = w.createCollider(
         R.ColliderDesc.cuboid(p.length / 2 + 0.0001, heightOf(wall) / 2, wall.thickness / 2)
@@ -56,8 +81,18 @@ export class Machine {
           .setFriction(0.08)
           .setRestitution(0.34),
       )
+      wallMap.set(wall, c)
       if (wall.rubber) this.rubbers.push(c)
     }
+    for (const [x, z] of dividerTips) {
+      w.createCollider(
+        R.ColliderDesc.cylinder(railHeight / 2, tipRadius)
+          .setTranslation(x, railHeight / 2, z)
+          .setFriction(0.08)
+          .setRestitution(0.34),
+      )
+    }
+    this.mechanisms = new Mechanisms(w, wallMap, layout, this.rubbers)
     pivots.forEach((x, i) => {
       const side = i === 0 ? 1 : -1
       const body = w.createRigidBody(
@@ -83,6 +118,8 @@ export class Machine {
     )
     w.createCollider(
       R.ColliderDesc.ball(radius)
+        .setActiveEvents(R.ActiveEvents.COLLISION_EVENTS)
+        .setCollisionGroups(0x0004ffff)
         .setMass(0.08)
         .setFriction(0.32)
         .setRestitution(0.08)
@@ -97,8 +134,10 @@ export class Machine {
     const { slope, gravity, friction, bounce } = this.settings
     const a = (slope * Math.PI) / 180
     this.world.gravity = { x: 0, y: -gravity * Math.cos(a), z: gravity * Math.sin(a) }
-    this.floor.setFriction(friction)
-    this.floor.setFrictionCombineRule(R.CoefficientCombineRule.Min)
+    for (const floor of this.floors) {
+      floor.setFriction(friction)
+      floor.setFrictionCombineRule(R.CoefficientCombineRule.Min)
+    }
     for (const c of this.rubbers) c.setRestitution(bounce)
   }
 
@@ -114,7 +153,51 @@ export class Machine {
     this.place(shooterX, restZ - 0.006 - radius - 0.0003)
   }
 
+  free() {
+    this.collisionEvents.free()
+    this.world.free()
+  }
+
+  canPlace(x: number, z: number) {
+    // A ray can land outside the rails or on a decorative plate with no collider.
+    if (
+      Math.hypot(x, Math.min(0, z - placementBounds.archZ)) > placementBounds.radius ||
+      x > placementBounds.right || z > placementBounds.bottom - radius
+    )
+      return false
+    for (const { a, b } of returnGuides) {
+      const across = (x - a[0]) / (b[0] - a[0])
+      if (across >= 0 && across <= 1 && z > a[1] + across * (b[1] - a[1])) return false
+    }
+    const shape = new R.Ball(radius)
+    const point = { x, y: radius + 0.0001, z }
+    let clear = true
+    this.world.forEachCollider((c) => {
+      if (c.handle !== this.ball.collider(0).handle && c.intersectsShape(shape, point, yaw(0)))
+        clear = false
+    })
+    // Also reject the space underneath raised sections and inside hollow plastics.
+    if (
+      this.layout === 'devices'
+        ? insideWell(x, z, radius)
+        : underTrack(x - (this.layout === 'returns' ? wireOffset : 0), z)
+    )
+      return false
+    if (this.mechanisms.blocked(point)) return false
+    for (const { face, back } of slings) {
+      if (
+        x >= Math.min(back[0], face.b[0]) &&
+        x <= Math.max(back[0], face.b[0]) &&
+        z >= face.a[1] + ((x - face.a[0]) * (face.b[1] - face.a[1])) / (face.b[0] - face.a[0]) &&
+        z <= back[1]
+      )
+        return false
+    }
+    return clear
+  }
+
   place(x: number, z: number, vx = 0, vz = 0) {
+    this.mechanisms.reset((this.settings.slope * Math.PI) / 180)
     this.returning = 0
     this.ball.setEnabled(true)
     this.ball.setTranslation({ x, y: radius + 0.0001, z }, true)
@@ -129,10 +212,16 @@ export class Machine {
     this.impact = 0
     if (this.returning && --this.returning === 0) this.serve()
     this.bats.forEach((body, i) => {
-      const goal = this.held[i] ? -0.51 : down
-      const delta = goal - this.angles[i]
-      const limit = (this.held[i] ? 23 * this.settings.power : 10) * dt
-      this.angles[i] += Math.sign(delta) * Math.min(Math.abs(delta), limit)
+      // Coil acceleration against a preloaded return spring, viscous drag and end stops.
+      const spring = 100 + 270 * (down - this.angles[i])
+      const drive = this.held[i] ? 2450 * this.settings.power : 0
+      this.angularSpeed[i] +=
+        (spring - drive - (this.held[i] ? 78 : 18) * this.angularSpeed[i]) * dt
+      this.angles[i] += this.angularSpeed[i] * dt
+      if (this.angles[i] <= -0.51 || this.angles[i] >= down) {
+        this.angles[i] = Math.max(-0.51, Math.min(down, this.angles[i]))
+        this.angularSpeed[i] = 0
+      }
       body.setNextKinematicRotation(yaw((i === 0 ? -1 : 1) * this.angles[i]))
     })
     // Integrate the spring until it reaches the stop. Only contact launches the ball.
@@ -144,10 +233,14 @@ export class Machine {
       if (!this.compression) this.springSpeed = 0
     }
     this.piston.setNextKinematicTranslation({ x: shooterX, y: 0.014, z: restZ + this.compression })
-    this.world.step()
-    if (this.returning) return
+    const events = this.mechanisms.step(this.ball, dt, () => {
+      this.world.step(this.collisionEvents)
+      return this.collisionEvents
+    })
+    if (this.returning) return events
     const p = this.ball.translation()
     const v = this.ball.linvel()
+    this.settle(p, v)
     this.impact = Math.hypot(v.x - this.previousSpeed.x, v.z - this.previousSpeed.z)
     this.previousSpeed = v
     if (p.z > 0.505 || p.y < -0.05 || Math.abs(p.x) > 0.29 || p.z < -0.56) {
@@ -155,12 +248,29 @@ export class Machine {
       this.returning = 180
       this.ball.setEnabled(false)
     }
+    return events
+  }
+
+  // Correct short vertical kicks from floor penetration after a flipper or rubber hit.
+  // Keep the full 3D response on the ramp and leave out-of-bounds recovery intact.
+  private settle(p: R.Vector, v: R.Vector) {
+    if (p.y < 0 || p.y > radius + 0.012) return
+    if (Math.abs(p.y - radius) < 0.0002 && Math.abs(v.y) < 0.001) return
+    if (
+      this.layout === 'devices'
+        ? insideWell(p.x, p.z, radius)
+        : nearRamp(this.layout, p.x, p.z, radius)
+    )
+      return
+    this.ball.setTranslation({ x: p.x, y: radius, z: p.z }, true)
+    this.ball.setLinvel({ x: v.x, y: 0, z: v.z }, true)
   }
 
   frame() {
     const v = this.ball.linvel(),
       spin = this.ball.angvel()
     return {
+      ...this.mechanisms.frame(),
       tick: this.ticks,
       position: this.ball.translation(),
       rotation: this.ball.rotation(),

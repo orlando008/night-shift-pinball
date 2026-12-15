@@ -8,9 +8,10 @@ Use Node.js 24. Run `npm ci` and `npm run dev` to start the workshop.
 Run `npm test` for headless mechanics checks and `npm run build` to type-check and
 create a self-contained `dist/index.html`. Open it directly in a WebGL 2 browser.
 
-Hold Space for about a second and release to launch. Use the left and right Shift
-keys independently or together. A and L are alternate flipper keys. P pauses
-and R returns the ball to the plunger. On a phone use the three touch controls.
+Hold Space for about a second and release to launch. Press **A** for the left
+flipper and **L** for the right. You can hold both at once. The arrow keys
+and left and right Shift keys are alternate controls. **P** pauses and **R**
+returns the ball to the plunger. On a phone use the three touch controls.
 
 Choose **Place ball** to set an origin on the playfield. **Test shot** repeats
 a launch from that point with a chosen speed and angle. Zero degrees aims at
@@ -21,6 +22,52 @@ The simulation runs at 240 Hz in a table-aligned coordinate frame. Distances
 are in metres. The slope setting rotates gravity relative to the cabinet.
 The ball is dynamic. The plunger and flippers are kinematic with contact
 response handled by Rapier. The cabinet uses shared geometry in `src/table.ts`.
+
+## Phase 2 playtest
+
+Choose a component layout in the header. Switching layouts loads a fresh
+simulation, resetting the replay, controls, counters and tuning. Each panel
+has repeatable shots. On a phone, scroll below the flipper buttons to find
+them. Select **Orbit** and **0.25×** before firing for a closer look.
+
+### Workshop
+
+- Use **Left feed** and **Right feed** to test catches, release timing and
+  strikes near the pivot or tip. The flippers model acceleration from a coil,
+  spring return, damping and end stops. Their motion is kinematic, so ball
+  impacts do not push a held bat backward.
+- **Bumpers** and **Slingshot** test radial and directional impulses. The
+  backs of the slings are passive inlane guides.
+- **Stand-up** and **Drop bank** compare fixed and retracting targets.
+  Each orange plate travels below the deck after contact. Clear all three
+  on one ball to start the one-second reset delay. The plates wait for
+  clearance to rise. A new ball or preset resets the bank.
+- Compare **Ramp** and **Rollback** on the original covered 50 mm climb.
+
+### Devices
+
+- Hit **Spinner** and **Reverse spin**. Watch the signed RPM change direction
+  and decay after the ball passes through the hinged paddle.
+- **Scoop** shows a ball dropping into a recessed pocket, waiting on a lift
+  and being propelled back onto the playfield by a moving blade.
+- **Rubber post** isolates a passive rebound. Vary rubber rebound and repeat.
+- **Gate** releases the latch for an outbound ball. Contact swings the blade.
+  **Gate return** tests the closed latch with an incoming ball.
+
+### Returns
+
+- Compare **Ramp**, **Fast ramp**, **Off-center** and **Rollback**. The
+  curve banks up to 9 degrees. The solid ramp ends just after the bend.
+  Two running wires, two guide wires and a keeper carry the ball to the
+  left inlane. Watch ball elevation to inspect the transfer.
+- **Up wires** rolls a ball up the wireform from the bottom. **Inlane**
+  tests the final feed separately. Only complete forward trips count.
+
+For all three layouts, replay includes the moving hardware. The workshop
+intentionally has no scoring or final art. Run `npm run soak` for 80 simulated
+launches per layout in addition to the shorter regression suite. The soak
+checks containment, gate returns, stalls and component contacts at default
+settings, with varied launch power and flipper timing.
 
 ## Previews
 

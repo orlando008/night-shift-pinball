@@ -4,10 +4,24 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { deck, studio, softShadow } from './finish.ts'
 import {
+  gate,
+  pops,
+  popRadius,
+  slings,
+  lowerCover,
+  targets,
+  targetName,
+  targetWidth,
+  targetHeight,
+  targetDepth,
   paddle,
   pivots,
   pivotZ,
-  walls,
+  dividerTips,
+  tipRadius,
+  railHeight,
+  wallsFor,
+  type Layout,
   wallPose,
   arch,
   shooterX,
@@ -17,6 +31,21 @@ import {
   heightOf,
   type Point,
 } from './table.ts'
+import {
+  deflector,
+  scoop,
+  spinner,
+  bar,
+  tiles,
+  cheeks,
+  bearings,
+  bladeHeight,
+  wellZ,
+  wellLength,
+  postRadius,
+  posts,
+} from './devices.ts'
+import { ramp, bankedRamp, wireSegments, wireRadius, fences, fenceLength, fenceZ } from './ramp.ts'
 import type { Frame } from './physics.ts'
 
 const metal = (color: number, metalness = 0.65, roughness = 0.28) =>
@@ -83,14 +112,260 @@ function batch(source: T.Group, dest: T.Group) {
   for (const child of source.children) {
     if (!(child instanceof T.Mesh)) continue
     child.updateMatrix()
-    const g: T.BufferGeometry = child.geometry.index ? child.geometry.toNonIndexed() : child.geometry
+    const g: T.BufferGeometry = child.geometry.index
+      ? child.geometry.toNonIndexed()
+      : child.geometry
     if (!byMaterial.has(child.material)) byMaterial.set(child.material, [])
     byMaterial.get(child.material)!.push(g.applyMatrix4(child.matrix))
   }
   for (const [mat, list] of byMaterial) mesh(dest, mergeGeometries(list), mat)
 }
 
-export function workshop(canvas: HTMLCanvasElement) {
+// Static hardware is batched with the cabinet. Only moving parts and lamps update on replay.
+function hardware(table: T.Group, body: T.Group, overlay: T.Group, layout: Layout) {
+  const teal = metal(0x168b88, 0.45, 0.27)
+  const yellow = ink(0xffd584)
+  const flash = ink(0xfff9c0)
+  const lamps: { name: string; lamp: T.Mesh; off: T.Material }[] = []
+  function lamp(name: string, m: T.Mesh) {
+    lamps.push({ name, lamp: m, off: m.material as T.Material })
+  }
+  function disk(mat: T.Material, x: number, z: number, r: number, y: number, h: number) {
+    return mesh(table, new T.CylinderGeometry(r, r, h, 48), mat, x, y, z)
+  }
+  const arm = new T.Group(),
+    gateWire = new T.Group()
+  body.add(arm)
+  overlay.add(gateWire)
+  for (const g of [arm, gateWire]) {
+    g.position.set(bar.x, bar.y, bar.z)
+    g.rotation.order = 'YXZ'
+    g.rotation.y = bar.angle
+  }
+  box(arm, chrome, 0, -bar.height / 2, 0, bar.length, bar.height, gate.thickness, 0.001)
+  for (let i = -2; i <= 2; i++)
+    box(arm, amber, i * 0.013, -bar.height / 2, 0, 0.007, bar.height, gate.thickness + 0.001)
+  wire(gateWire, new T.BoxGeometry(bar.length, bar.height, gate.thickness), 0, -bar.height / 2)
+  box(table, alloy, bar.x, bar.y, bar.z, bar.length + 0.006, 0.005, 0.005).rotation.y = bar.angle
+  screw(table, gate.a[0], 0.048, gate.a[1])
+  const vane = new T.Group(),
+    vaneWire = new T.Group()
+  const platform = new T.Group(),
+    blade = new T.Group(),
+    liftWire = new T.Group(),
+    bladeWire = new T.Group()
+  if (layout === 'devices') {
+    body.add(vane, platform, blade)
+    overlay.add(vaneWire, liftWire, bladeWire)
+    for (const group of [vane, vaneWire]) group.position.set(spinner.x, spinner.y, spinner.z)
+    box(
+      vane,
+      orange,
+      0,
+      -spinner.offset,
+      0,
+      spinner.width,
+      spinner.height,
+      spinner.thickness,
+      0.001,
+    )
+    box(vane, teal, 0, -spinner.offset, -0.001, spinner.width, spinner.height, 0.0005)
+    for (const side of [-1, 1]) {
+      box(vane, ivory, 0, 0.012 * side, side * 0.0014, 0.053, 0.004, 0.0007)
+      for (let i = -1; i < 2; i++)
+        box(vane, ivory, 0.011 * i, -0.002, side * 0.0014, 0.005, 0.014, 0.0007).rotation.z = -0.4
+    }
+    wire(
+      vaneWire,
+      new T.BoxGeometry(spinner.width, spinner.height, spinner.thickness),
+      0,
+      -spinner.offset,
+    )
+    box(table, chrome, spinner.x, spinner.y, spinner.z, 0.083, 0.003, 0.003)
+    for (const [x, z] of bearings) {
+      disk(chrome, x, z, 0.004, 0.02, 0.04)
+      screw(table, x, 0.041, z)
+      wire(overlay, new T.CylinderGeometry(0.004, 0.004, 0.04), x, 0.02, z)
+    }
+    posts.forEach(([x, z], i) => {
+      disk(chrome, x, z, 0.009, 0.017, 0.034)
+      disk(rubber, x, z, postRadius, 0.015, 0.025)
+      disk(ivory, x, z, 0.011, 0.029, 0.004)
+      lamp(
+        'Post ' + (i + 1),
+        mesh(body, new T.CylinderGeometry(0.009, 0.009, 0.003, 24), teal, x, 0.032, z),
+      )
+      screw(table, x, 0.034, z)
+      wire(overlay, new T.CylinderGeometry(postRadius, postRadius, 0.034, 24), x, 0.017, z)
+    })
+    mesh(table, solid(deflector, 0.034), alloy)
+    wire(overlay, solid(deflector, 0.034))
+    screw(table, scoop.x - 0.005, 0.035, scoop.back - 0.018)
+    for (const x of cheeks) {
+      box(table, alloy, x, 0, wellZ - 0.003, 0.008, 0.07, wellLength + 0.006, 0.002)
+      box(table, light, x, 0.035, wellZ - 0.003, 0.003, 0.001, wellLength - 0.006)
+      wire(overlay, new T.BoxGeometry(0.008, 0.07, wellLength + 0.006), x, 0, wellZ - 0.003)
+    }
+    box(platform, casing, scoop.x, -0.003, wellZ, 2 * scoop.half, 0.006, wellLength)
+    for (let j = -2; j <= 2; j++)
+      box(platform, alloy, scoop.x, 0.0005, wellZ + j * 0.012, 0.043, 0.001, 0.004)
+    box(blade, orange, scoop.x, 0, 0, 2 * scoop.half, bladeHeight, 0.006, 0.001)
+    wire(liftWire, new T.BoxGeometry(2 * scoop.half, 0.006, wellLength), scoop.x, -0.003, wellZ)
+    wire(bladeWire, new T.BoxGeometry(2 * scoop.half, bladeHeight, 0.006), scoop.x, 0, 0)
+    box(table, alloy, scoop.x, 0.036, scoop.back - 0.004, 0.074, 0.006, 0.015, 0.002)
+    lamp('Scoop', box(body, amber, scoop.x, 0.04, scoop.back - 0.004, 0.046, 0.002, 0.006))
+  }
+  if (layout === 'returns') {
+    for (const { x, y, z, length, angle } of wireSegments()) {
+      const shape = new T.CapsuleGeometry(wireRadius, length, 3, 10).rotateX(angle)
+      mesh(table, shape, chrome, x, y, z)
+      wire(overlay, shape, x, y, z)
+    }
+    for (const x of fences) {
+      box(table, alloy, x, 0.012, fenceZ, 0.004, 0.024, fenceLength)
+      wire(overlay, new T.BoxGeometry(0.004, 0.024, fenceLength), x, 0.012, fenceZ)
+    }
+  }
+  const track = metal(0x357a82, 0.5, 0.32)
+  const skirt = metal(0x455869, 0.6, 0.31)
+  track.side = skirt.side = T.DoubleSide
+  const guard = new T.MeshStandardMaterial({
+    color: 0xa7e1f7,
+    metalness: 0.35,
+    roughness: 0.19,
+    side: T.DoubleSide,
+    transparent: true,
+    opacity: 0.12,
+    depthWrite: false,
+  })
+  const route = layout === 'workshop' ? ramp : layout === 'returns' ? bankedRamp : []
+  route.forEach(({ vertices, indices }, i) => {
+    const g = new T.BufferGeometry()
+    g.setAttribute('position', new T.BufferAttribute(vertices, 3))
+    g.setIndex(new T.BufferAttribute(indices, 1))
+    g.computeVertexNormals()
+    wire(overlay, g)
+    if (i === 3) {
+      mesh(body, g, guard)
+      return
+    }
+    mesh(body, g, i ? skirt : track)
+    if (i) {
+      const path: T.Vector3[] = []
+      for (let j = 3; j < vertices.length; j += 6) path.push(new T.Vector3().fromArray(vertices, j))
+      const curve = new T.CatmullRomCurve3(path)
+      mesh(table, new T.TubeGeometry(curve, 128, 0.0025, 8), chrome)
+      path.forEach((p) => (p.y += 0.0023))
+      mesh(table, new T.TubeGeometry(new T.CatmullRomCurve3(path), 128, 0.00125, 6), light)
+    } else {
+      // Direction markers follow the actual slope of the deck.
+      for (const j of layout === 'returns' ? [3, 7, 11] : [3, 7, 11, 93, 97, 101]) {
+        const at = (n: number) =>
+          new T.Vector3()
+            .fromArray(vertices, n * 6)
+            .lerp(new T.Vector3().fromArray(vertices, n * 6 + 3), 0.5)
+        const center = at(j)
+        const pitch = Math.atan2(at(j + 1).y - at(j - 1).y, Math.abs(at(j + 1).z - at(j - 1).z))
+        const root = new T.Group()
+        root.position.copy(center)
+        root.rotation.order = 'YXZ'
+        root.rotation.y = j < 32 ? 0 : Math.PI
+        root.rotation.x = pitch
+        body.add(root)
+        for (const side of [-1, 1])
+          box(root, light, 0.007 * side, 0.001, 0, 0.018, 0.001, 0.004).rotation.y = -side * 0.51
+      }
+    }
+  })
+  if (layout === 'workshop')
+    pops.forEach(([x, z], i) => {
+      wire(overlay, new T.CylinderGeometry(popRadius, popRadius, 0.036, 32), x, 0.018, z)
+      disk(rubber, x, z, popRadius, 0.012, 0.023)
+      disk(chrome, x, z, popRadius, 0.025, 0.006)
+      disk(orange, x, z, 0.029, 0.031, 0.009)
+      disk(ivory, x, z, 0.027, 0.037, 0.005)
+      disk(casing, x, z, 0.023, 0.04, 0.002)
+      lamp(
+        'Pop ' + (i + 1),
+        mesh(body, new T.CylinderGeometry(0.02, 0.02, 0.003, 48), amber, x, 0.042, z),
+      )
+      disk(casing, x, z, 0.015, 0.043, 0.002)
+      disk(chrome, x, z, 0.011, 0.044, 0.002)
+      screw(table, x, 0.046, z, 0.006)
+    })
+  slings.forEach(({ face, back }, i) => {
+    const outline = [face.a, back, face.b]
+    mesh(table, solid(outline, 0.025), casing)
+    const center: Point = [
+      (face.a[0] + face.b[0] + back[0]) / 3,
+      (face.a[1] + face.b[1] + back[1]) / 3,
+    ]
+    const inset = (s: number) =>
+      outline.map(
+        ([x, z]): Point => [center[0] + (x - center[0]) * s, center[1] + (z - center[1]) * s],
+      )
+    mesh(table, solid(inset(0.83), 0.003), alloy, 0, 0.025)
+    lamp(i ? 'Right sling' : 'Left sling', mesh(body, solid(inset(0.64), 0.002), amber, 0, 0.028))
+    mesh(table, solid(inset(0.43), 0.002), casing, 0, 0.03)
+    for (const [x, z] of outline) {
+      disk(chrome, x, z, 0.007, 0.014, 0.028)
+      screw(table, x, 0.029, z)
+    }
+  })
+  const plates = (layout === 'workshop' ? targets : []).map(({ x, z, angle, drop }, i) => {
+    const plate = new T.Group(),
+      debug = new T.Group()
+    body.add(plate)
+    overlay.add(debug)
+    plate.position.set(x, 0, z)
+    plate.rotation.y = angle
+    debug.position.copy(plate.position)
+    debug.rotation.copy(plate.rotation)
+    wire(debug, new T.BoxGeometry(targetWidth, targetHeight, targetDepth), 0, targetHeight / 2, 0)
+    box(table, rubber, x, 0.001, z, 0.04, 0.002, 0.016, 0.001).rotation.y = angle
+    box(
+      plate,
+      drop ? orange : teal,
+      0,
+      targetHeight / 2,
+      0,
+      targetWidth,
+      targetHeight,
+      targetDepth,
+      0.002,
+    )
+    box(plate, ivory, 0, 0.019, 0.005, 0.03, 0.021, 0.001)
+    box(plate, drop ? orange : teal, 0, 0.019, 0.006, 0.009, 0.009, 0.001).rotation.z = 0.785
+    const name = targetName(i)
+    lamp(name, box(plate, drop ? yellow : light, 0, 0.033, 0, 0.03, 0.002, 0.007))
+    const indicator = box(
+      body,
+      alloy,
+      x + 0.03 * Math.sin(angle),
+      0.0008,
+      z + 0.03 * Math.cos(angle),
+      0.022,
+      0.001,
+      0.006,
+    )
+    indicator.rotation.y = angle
+    return { plate, debug, indicator, name }
+  })
+  return (f: Frame) => {
+    arm.rotation.x = gateWire.rotation.x = f.gateAngle
+    vane.rotation.x = vaneWire.rotation.x = f.spinnerAngle
+    platform.position.y = liftWire.position.y = f.lift
+    blade.position.z = bladeWire.position.z = f.blade
+    for (const { lamp, off, name } of lamps) lamp.material = f.lit.includes(name) ? flash : off
+    plates.forEach(({ plate, debug, indicator, name }, i) => {
+      plate.position.y = debug.position.y = -(f.travel[i] ?? 0) * (targetHeight + 0.003)
+      plate.visible = debug.visible = plate.position.y > -targetHeight
+      indicator.material = f.dropped[i] ? amber : f.lit.includes(name) ? light : alloy
+    })
+  }
+}
+
+export function workshop(canvas: HTMLCanvasElement, layout: Layout) {
   const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: true })
   const scene = new T.Scene()
   scene.environment = studio()
@@ -103,14 +378,21 @@ export function workshop(canvas: HTMLCanvasElement) {
     table = new T.Group(),
     overlay = new T.Group()
   scene.add(body, overlay)
-  box(table, casing, 0, -0.039, 0, 0.578, 0.073, 1.115, 0.015)
-  box(table, rubber, 0, -0.014, 0, 0.566, 0.027, 1.102, 0.01)
-  mesh(
-    body,
-    new T.PlaneGeometry(0.56, 1.1).rotateX(-Math.PI / 2),
-    new T.MeshBasicMaterial({ map: deck() }),
-  )
-  wire(overlay, new T.BoxGeometry(0.56, 0.02, 1.1), 0, -0.01, 0)
+  const hole = layout === 'devices'
+  box(table, casing, 0, hole ? -0.06 : -0.039, 0, 0.578, hole ? 0.031 : 0.073, 1.115, 0.015)
+  if (hole) box(table, casing, 0, -0.026, 0.539, 0.575, 0.053, 0.022, 0.005)
+  if (!hole) box(table, rubber, 0, -0.014, 0, 0.566, 0.027, 1.102, 0.01)
+  const surface = new T.MeshBasicMaterial({ map: deck(layout) })
+  for (const [x, z, u, v] of tiles(hole)) {
+    const panel = new T.PlaneGeometry(u - x, v - z)
+      .rotateX(-Math.PI / 2)
+      .translate((x + u) / 2, 0, (z + v) / 2)
+    const { position, uv } = panel.attributes
+    for (let j = 0; j < position.count; j++)
+      uv.setXY(j, 0.5 + position.getX(j) / 0.56, 0.5 - position.getZ(j) / 1.1)
+    mesh(body, panel, surface)
+    wire(overlay, new T.BoxGeometry(u - x, 0.02, v - z), (x + u) / 2, -0.01, (z + v) / 2)
+  }
   wire(overlay, new T.BoxGeometry(0.56, 0.01, 1.1), 0, glass + 0.005, 0)
 
   for (const side of [-1, 1]) {
@@ -126,7 +408,7 @@ export function workshop(canvas: HTMLCanvasElement) {
     box(table, orange, side * 0.289, 0.013, 0.334, 0.009, 0.026, 0.048, 0.004)
   }
   for (const z of [-0.543, 0.54]) box(table, casing, 0, 0.023, z, 0.57, 0.06, 0.024, 0.004)
-  for (const wall of walls) {
+  for (const wall of wallsFor(layout)) {
     const p = wallPose(wall)
     const { x, z, angle, length } = p
     const w = wall.thickness,
@@ -148,6 +430,24 @@ export function workshop(canvas: HTMLCanvasElement) {
       box(table, light, x, h + 0.002, z, length + 0.0002, 0.001, w * 0.29).rotation.y = angle
     wire(overlay, new T.BoxGeometry(length + 0.0002, h, w).rotateY(angle), x, h / 2, z)
   }
+  for (const [x, z] of dividerTips) {
+    mesh(
+      table,
+      new T.CylinderGeometry(tipRadius, tipRadius, railHeight, 24),
+      alloy,
+      x,
+      railHeight / 2,
+      z,
+    )
+    screw(table, x, railHeight + 0.001, z, tipRadius)
+    wire(
+      overlay,
+      new T.CylinderGeometry(tipRadius, tipRadius, railHeight, 24),
+      x,
+      railHeight / 2,
+      z,
+    )
+  }
   // Flush cover plates behind the orbit and under the return guides.
   for (const side of [-1, 1]) {
     const curve = side === 1 ? arch.slice(0, 33) : arch.slice(32).reverse()
@@ -157,30 +457,26 @@ export function workshop(canvas: HTMLCanvasElement) {
       casing,
     )
     for (let i = 0; i < 4; i++) {
-      box(table, rubber, side * (0.215 + i * 0.009), 0.038, -0.482, 0.004, 0.002, 0.063).rotation.y =
-        -side * 0.42
-    }
-    screw(table, side * 0.244, 0.039, -0.513)
-    const x = side === 1 ? 0.214 : -0.264
-    const pivot = side === 1 ? 0.093 : -0.133
-    mesh(
-      table,
-      solid(
-        [
-          [x, 0.278],
-          [pivot, 0.363],
-          [pivot - side * 0.07, 0.507],
-          [x, 0.507],
-        ],
-        0.021,
-      ),
-      casing,
-    )
-    for (let i = 0; i < 6; i++) {
       box(
         table,
         rubber,
-        pivot + side * (0.025 + i * 0.012),
+        side * (0.215 + i * 0.009),
+        0.038,
+        -0.482,
+        0.004,
+        0.002,
+        0.063,
+      ).rotation.y = -side * 0.42
+    }
+    screw(table, side * 0.244, 0.039, -0.513)
+    const pivot = pivots[side === 1 ? 1 : 0]
+    const cover = lowerCover(side)
+    mesh(table, solid(cover, 0.021), casing)
+    for (let i = 0; i < 4; i++) {
+      box(
+        table,
+        rubber,
+        pivot + side * (-0.012 + i * 0.012),
         0.021,
         0.418,
         0.006,
@@ -189,7 +485,7 @@ export function workshop(canvas: HTMLCanvasElement) {
         0.0004,
       ).rotation.y = side * 0.35
     }
-    screw(table, x - side * 0.026, 0.022, 0.354)
+    screw(table, cover[0][0] - side * 0.026, 0.022, 0.354)
   }
   box(table, casing, 0, 0.019, 0.507, 0.548, 0.048, 0.049, 0.005)
   box(table, alloy, 0, 0.043, 0.503, 0.531, 0.002, 0.026)
@@ -197,6 +493,7 @@ export function workshop(canvas: HTMLCanvasElement) {
   for (const x of [-0.248, 0.248]) screw(table, x, 0.047, 0.503)
   for (let i = -2; i <= 2; i++)
     box(table, light, i * 0.012, 0.047, 0.503, 0.006, 0.001, 0.014).rotation.y = 0.4
+  const updateHardware = hardware(table, body, overlay, layout)
   batch(table, body)
 
   const bats = pivots.map((x, i) => {
@@ -224,7 +521,11 @@ export function workshop(canvas: HTMLCanvasElement) {
   const coils = Array.from(
     { length: 241 },
     (_, i) =>
-      new T.Vector3(0.012 * Math.cos((i * Math.PI) / 10), 0.012 * Math.sin((i * Math.PI) / 10), i / 240),
+      new T.Vector3(
+        0.012 * Math.cos((i * Math.PI) / 10),
+        0.012 * Math.sin((i * Math.PI) / 10),
+        i / 240,
+      ),
   )
   const spring = mesh(
     scene,
@@ -313,12 +614,18 @@ export function workshop(canvas: HTMLCanvasElement) {
     return ray.ray.intersectPlane(new T.Plane(up, -radius), new T.Vector3())
   }
   function draw(frame: Frame, history: Frame[], debug: boolean) {
+    updateHardware(frame)
     overlay.visible = debug
     ball.visible = shadow.visible = ballWire.visible = !frame.returning
     ball.position.copy(frame.position)
+    shadow.visible = ball.visible && ball.position.y >= radius - 0.002
     ball.quaternion.copy(frame.rotation)
     ballWire.position.copy(ball.position)
-    shadow.position.set(ball.position.x + 0.003, 0.0003, ball.position.z + 0.004)
+    shadow.position.set(
+      ball.position.x + 0.003,
+      Math.max(0.0003, ball.position.y - radius + 0.0003),
+      ball.position.z + 0.004,
+    )
     ram.position.z = restZ + frame.compression
     ramWire.position.copy(ram.position)
     spring.position.z = ram.position.z + 0.006
