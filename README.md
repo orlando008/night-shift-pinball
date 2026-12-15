@@ -31,8 +31,9 @@ checks. The presets set the initial position and velocity only. The same
 simulation handles a flipper shot or a plunger launch.
 
 - **Clean shot** enters the mint ramp just right of center, crosses above the open
-  lane, then descends to the left inlane. Tap **A** as the ball reaches
-  the middle of the left bat. The return counter increments at the exit, before the flip.
+  lane, then slows through a small bend and feeds the left inlane. Tap **A**
+  as the ball reaches the outer third of the left flipper. The return
+  counter increments at the ramp exit, before the flip.
 - **Weak shot** takes the same line, slows on the incline and rolls back
   out of the mouth. Look for **Rollback** before the next sling contact.
 - **Underpass** follows the amber guide up and back under the bridge. Watch
@@ -46,6 +47,24 @@ The ring and trail distinguish the elevated mint route from the amber
 approach under the span. The collision overlay and replay are available
 for closer inspection. Timing, visibility and the feel of the left return
 are the playtest questions for this first layout.
+
+### Left-flipper timing at 1×
+
+Run `node test/timing-scan.mjs` to measure direct returns at the default
+settings. Each trial presses **A** for 150 ms, moving the press one physics
+tick (1/240 s) later. A success requires another trip over the bridge and
+back without a sling redirect. Delays start at preset launch, or at release
+after a two-second hold for the cradle test.
+
+| Shot | Longest continuous window (ticks) | Width | Test minimum |
+| --- | --- | ---: | ---: |
+| Left feed | 133–155 | 96 ms | 80 ms |
+| Clean shot follow-up | 523–544 | 92 ms | 60 ms |
+| Left feed after a cradle | 192–206 | 63 ms | 50 ms |
+
+These are simulated input windows. Browser and keyboard latency can affect
+how the timing feels. Tests allow the window edges to move while checking
+that the window around the suggested press stays wide enough.
 
 ## Phase 2 playtest
 

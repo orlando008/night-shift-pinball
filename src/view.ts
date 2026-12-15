@@ -281,7 +281,7 @@ function hardware(table: T.Group, body: T.Group, overlay: T.Group, layout: Layou
     } else {
       // Direction markers follow the actual slope of the deck.
       for (const j of crossing
-        ? [3, 7, 11, 105, 109, 113]
+        ? [3, 7, 11, 109, 113, 117]
         : layout === 'returns'
           ? [3, 7, 11]
           : [3, 7, 11, 93, 97, 101]) {

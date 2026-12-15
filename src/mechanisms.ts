@@ -1,4 +1,4 @@
-import { lowerLimit, inSpan, mouthHalf, mouth, start, feed, end } from './crossover.ts'
+import { lowerLimit, inSpan, mouthHalf, mouth, start, feed, exitHalf, end } from './crossover.ts'
 import R from '@dimforge/rapier3d-compat'
 import {
   type Layout,
@@ -242,7 +242,7 @@ export class Mechanisms {
           this.record('Overpass', events)
         }
       }
-      if (this.stage === 2 && p.z < end && q.z >= end && Math.abs(q.x - feed) < 0.024) {
+      if (this.stage === 2 && p.z < end && q.z >= end && Math.abs(q.x - feed) < exitHalf) {
         this.stage = 0
         this.loops++
         this.record('Ramp return', events)

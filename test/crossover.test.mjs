@@ -1,4 +1,5 @@
 import test from 'node:test'
+import { scan } from './timing.mjs'
 import assert from 'node:assert/strict'
 import R from '@dimforge/rapier3d-compat'
 import { Machine, dt } from '../src/physics.ts'
@@ -22,7 +23,7 @@ test('clean shot enters the visible lip, travels over the lane and sets up anoth
   let entered = false,
     high = false,
     returned = 0
-  for (let i = 0; i < 392; i++) {
+  for (let i = 0; i < 720; i++) {
     const p = m.ball.translation()
     const hits = m.step()
     events.push(...hits)
@@ -43,12 +44,14 @@ test('clean shot enters the visible lip, travels over the lane and sets up anoth
       assert.ok(Math.abs(q.x - feed) < 0.012 && Math.abs(q.y - radius) < 0.002)
       returned = m.ticks
     }
+    // Use the ball's position on the bat even if the trip duration changes.
+    if (returned && q.z > 0.3 && q.x >= -0.067) break
   }
   assert.deepEqual(events, ['Overpass', 'Ramp return'])
-  // Real time at 1× from clearing the ramp to a playable strike near mid-bat.
+  // Real time at 1× from clearing the ramp to a playable strike on the outer third.
   assert.ok((m.ticks - returned) * dt >= 0.35)
   const { x, z } = m.ball.translation()
-  assert.ok(x > -0.095 && x < -0.055 && z > 0.33 && z < 0.365)
+  assert.ok(x > -0.095 && x < -0.055 && z > 0.32 && z < 0.365)
   for (let i = 0; i < 576 && m.mechanisms.loops < 2; i++) {
     m.held[0] = i < 36
     m.step()
@@ -102,31 +105,20 @@ test('the open lane clears the bridge in both directions without a ramp return',
   assert.equal(m.mechanisms.loops, 0)
 })
 
-// Require a continuous range of A keydown times. A lucky single tick at
-// 240 Hz is easy to reproduce in a test but very difficult to hit by hand.
-for (const [label, id, first, last] of [
-  ['normal feed', 'left', 133, 155],
-  ['fast return', 'clean', 388, 396],
-  ['cradle release', 'left', 192, 206],
+// Allow the ends of a window to move, but keep a continuous run around
+// the coached timing. A second, unrelated window cannot hide a regression.
+for (const [label, id, from, to, coached, minimum, cradle] of [
+  ['normal feed', 'left', 110, 180, 144, 80, false],
+  ['ramp return', 'clean', 490, 575, 533, 60, false],
+  ['cradle release', 'left', 175, 225, 199, 50, true],
 ]) {
-  test(`left flipper makes direct ramp shots across a timing window from a ${label}`, (t) => {
-    for (let delay = first; delay <= last; delay++) {
-      const m = preset(t, id)
-      if (label === 'cradle release') {
-        m.held[0] = true
-        for (let i = 0; i < 480; i++) m.step()
-        m.held[0] = false
-      }
-      for (let i = 0; i < delay; i++) m.step()
-      const before = id === 'clean' ? 1 : 0
-      assert.equal(m.mechanisms.loops, before)
-      const events = []
-      for (let i = 0; i < 720 && m.mechanisms.loops === before; i++) {
-        m.held[0] = i < 36
-        events.push(...m.step())
-      }
-      assert.deepEqual(events, ['Overpass', 'Ramp return'], `A pressed at tick ${delay}`)
-      assert.equal(m.drains, 0)
-    }
+  test(`left flipper ramp window from a ${label} is at least ${minimum} ms`, () => {
+    const { windows } = scan(id, from, to, cradle)
+    const longest = Math.max(0, ...windows.map((w) => w.ms))
+    const runs = windows.map((w) => `${Math.round(w.ms)} ms (ticks ${w.first}-${w.last})`)
+    const detail = `${label}: ${runs.join(', ') || 'no direct returns'}`
+    assert.ok(longest >= minimum, detail)
+    const hit = windows.find((w) => w.first <= coached && coached <= w.last)
+    assert.ok(hit && hit.ms === longest, `${detail}, expected longest window around tick ${coached}`)
   })
 }
