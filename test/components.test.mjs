@@ -4,7 +4,7 @@ import R from '@dimforge/rapier3d-compat'
 import { Machine } from '../src/physics.ts'
 import { spinner, scoop } from '../src/devices.ts'
 import { entry, exit, wireOffset, bankedRamp, nearRamp } from '../src/ramp.ts'
-import { down, radius } from '../src/table.ts'
+import { down, radius, labFor } from '../src/table.ts'
 await R.init()
 
 function machine(t, layout = 'devices') {
@@ -193,4 +193,23 @@ test('a slow contact does not lower a drop target', (t) => {
   advance(m, 6)
   assert.ok(m.ball.translation().x < before)
   assert.deepEqual(m.frame().dropped, [false, false, false])
+})
+
+test('Fast ramp crosses the bank and feeds the left inlane without hanging', (t) => {
+  const m = machine(t, 'returns')
+  const [, x, z, vx, vz] = labFor('returns').shots.find(({ id }) => id === 'fast').preset
+  m.place(x, z, vx, vz)
+  let wireform = false
+  let inlane = false
+  for (let i = 0; i < 440; i++) {
+    m.step()
+    const p = m.ball.translation()
+    if (p.z > -0.185 && p.z < -0.145 && Math.abs(p.x - exit - wireOffset) < 0.012 && p.y > 0.033)
+      wireform = true
+    if (p.z > 0.18 && p.z < 0.24 && p.x < -0.17 && p.x > -0.205 && p.y < 0.016)
+      inlane = true
+  }
+  assert.ok(wireform, 'Fast ramp did not reach the elevated wireform in time')
+  assert.ok(inlane, 'Fast ramp did not feed the left inlane in time')
+  assert.equal(m.frame().loops, 1)
 })

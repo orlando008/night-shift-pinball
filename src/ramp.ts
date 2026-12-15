@@ -52,7 +52,9 @@ for (let i = 1; i <= 40; i++) {
 // trapping slow shots against the inside of the bank.
 function returnY(i: number) {
   if (i <= 32) return sections[i].y
-  if (i <= 80) return rise - 0.018 * ease((i - 32) / 48)
+  // Start descending at the crest. With a slow start to the drop, the
+  // cabinet tilt and inside bank can hold a ball that rebounds off the turn.
+  if (i <= 80) return rise - 0.018 * Math.sin((Math.PI * (i - 32)) / 96)
   return (rise - 0.018) * (1 - ease((i - 80) / 40))
 }
 function ribbon(side: number, cover = false, banked = false) {
