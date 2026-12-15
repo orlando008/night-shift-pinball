@@ -1,4 +1,4 @@
-import { mouth, start, center, bridge } from './crossover.ts'
+import { mouth, mouthHalf, start, center, bridge } from './crossover.ts'
 import * as T from 'three'
 import { wallsFor, type Layout, arch, laneArrows, type Point } from './table.ts'
 
@@ -227,8 +227,8 @@ export function deck(layout: Layout) {
       c.fillText('RAMP', mouth * 2000, start * 2000 + 56)
       line(
         [
-          [mouth * 2000 - 78, start * 2000],
-          [mouth * 2000 + 78, start * 2000],
+          [(mouth - mouthHalf) * 2000, start * 2000],
+          [(mouth + mouthHalf) * 2000, start * 2000],
         ],
         '#71ffdf',
         6,

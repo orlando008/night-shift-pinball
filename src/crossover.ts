@@ -1,26 +1,29 @@
 import { channel, footprint, overlaps, type Section } from './ramp.ts'
 
-// Right approach, two banked elbows and a free span above a playable deck.
-export const mouth = 0.055,
+// The flared entrance follows shots from the middle and outer third of the
+// left bat. Keep its position independent of the elevated turn and lower lane.
+export const mouth = 0.012,
+  crest = 0.058,
+  mouthHalf = 0.054,
   feed = -0.188,
-  start = 0.015,
+  start = 0.025,
   end = 0.026
 const turn = 0.076,
   bend = -0.179,
   half = 0.024
-export const bridge = { left: feed + turn, right: mouth - turn, z: bend - turn, half }
+export const bridge = { left: feed + turn, right: crest - turn, z: bend - turn, half }
 export const center = (bridge.left + bridge.right) / 2
 const path: Section[] = []
 const ease = (t: number) => (1 - Math.cos(t * Math.PI)) / 2
 for (let i = 0; i <= 32; i++) {
   const t = i / 32
   path.push({
-    x: mouth,
+    x: mouth + (crest - mouth) * t,
     z: start + (bend - start) * t,
     y: 0.058 * ease(t),
     nx: 1,
     nz: 0,
-    half: half + 0.016 * (1 - t) ** 4,
+    half: half + (mouthHalf - half) * (1 - t) ** 1.2,
   })
 }
 function elbow(cx: number, second: boolean) {

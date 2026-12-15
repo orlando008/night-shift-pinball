@@ -30,15 +30,17 @@ with the fixed **Table** camera at **1×**. Keep the default physics for these
 checks. The presets set the initial position and velocity only. The same
 simulation handles a flipper shot or a plunger launch.
 
-- **Clean shot** enters the mint ramp on the right, crosses above the open
-  lane, then descends to the left inlane. Tap **A** as the ball rolls along
-  the left bat. The return counter increments at the exit, before the flip.
+- **Clean shot** enters the mint ramp just right of center, crosses above the open
+  lane, then descends to the left inlane. Tap **A** as the ball reaches
+  the middle of the left bat. The return counter increments at the exit, before the flip.
 - **Weak shot** takes the same line, slows on the incline and rolls back
   out of the mouth. Look for **Rollback** before the next sling contact.
 - **Underpass** follows the amber guide up and back under the bridge. Watch
   for 0 mm elevation and an unchanged return count.
 - **Left feed** puts the ball in the inlane for manual aiming practice.
-  Use **R** to go back to the plunger.
+  Tap **A** when the ball reaches the outer third of the bat, before the tip.
+  To practice from a catch, hold **A** until the ball settles, release and
+  flip as it rolls outward. Use **R** to go back to the plunger.
 
 The ring and trail distinguish the elevated mint route from the amber
 approach under the span. The collision overlay and replay are available

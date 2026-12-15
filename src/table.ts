@@ -157,8 +157,8 @@ export const scoop = { x: 0.083, back: -0.236, front: -0.156, half: 0.028, depth
 export function labFor(layout: Layout) {
   const mouth = layout === 'returns' ? entry + wireOffset : entry
   const presets: Record<string, [string, number, number, number, number]> = {
-    clean: ['Clean shot', 0.016, 0.255, 0.29, -2],
-    weak: ['Weak shot', 0.016, 0.255, 0.19, -1.31],
+    clean: ['Clean shot', -0.04, 0.255, 0.38, -2],
+    weak: ['Weak shot', -0.04, 0.255, 0.249, -1.31],
     under: ['Underpass', center, 0.12, 0, -1.3],
     ramp: ['Ramp', mouth, 0.12, 0, -2.3],
     rollback: ['Rollback', mouth, 0.12, 0, -0.9],

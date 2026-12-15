@@ -1,4 +1,4 @@
-import { lowerLimit, inSpan, mouth, start, feed, end } from './crossover.ts'
+import { lowerLimit, inSpan, mouthHalf, mouth, start, feed, end } from './crossover.ts'
 import R from '@dimforge/rapier3d-compat'
 import {
   type Layout,
@@ -228,7 +228,7 @@ export class Mechanisms {
     if (!ball.isEnabled() || this.layout === 'devices') return events
     const q = ball.translation()
     if (this.layout === 'crossover') {
-      if (Math.abs(q.x - mouth) < 0.04) {
+      if (Math.abs(q.x - mouth) < mouthHalf) {
         if (p.z >= start && q.z < start) this.stage = 1
         if (p.z < start && q.z >= start && this.stage) {
           this.record('Rollback', events)

@@ -290,12 +290,16 @@ function hardware(table: T.Group, body: T.Group, overlay: T.Group, layout: Layou
             .fromArray(vertices, n * 6)
             .lerp(new T.Vector3().fromArray(vertices, n * 6 + 3), 0.5)
         const center = at(j)
-        const pitch = Math.atan2(at(j + 1).y - at(j - 1).y, Math.abs(at(j + 1).z - at(j - 1).z))
+        const direction = at(j + 1).sub(at(j - 1))
+        const pitch = Math.atan2(direction.y, Math.abs(direction.z))
         const root = new T.Group()
         root.position.copy(center)
         root.rotation.order = 'YXZ'
-        root.rotation.y = j < 32 ? 0 : Math.PI
+        root.rotation.y = direction.z < 0 ? 0 : Math.PI
         root.rotation.x = pitch
+        // Turn the arrows in the plane of the incline to follow the approach.
+        if (direction.x)
+          root.rotateY(-Math.atan2(direction.x, Math.hypot(direction.y, direction.z)))
         body.add(root)
         for (const side of [-1, 1])
           box(root, light, 0.007 * side, 0.001, 0, 0.018, 0.001, 0.004).rotation.y = -side * 0.51

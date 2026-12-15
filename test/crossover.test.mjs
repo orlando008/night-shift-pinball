@@ -22,7 +22,7 @@ test('clean shot enters the visible lip, travels over the lane and sets up anoth
   let entered = false,
     high = false,
     returned = 0
-  for (let i = 0; i < 416; i++) {
+  for (let i = 0; i < 392; i++) {
     const p = m.ball.translation()
     const hits = m.step()
     events.push(...hits)
@@ -45,7 +45,7 @@ test('clean shot enters the visible lip, travels over the lane and sets up anoth
     }
   }
   assert.deepEqual(events, ['Overpass', 'Ramp return'])
-  // Real time at 1× from clearing the ramp to a playable strike near the tip.
+  // Real time at 1× from clearing the ramp to a playable strike near mid-bat.
   assert.ok((m.ticks - returned) * dt >= 0.35)
   const { x, z } = m.ball.translation()
   assert.ok(x > -0.095 && x < -0.055 && z > 0.33 && z < 0.365)
@@ -63,12 +63,16 @@ test('weak shot reverses on the slope and rolls back through the same mouth', (t
     uphill = 0,
     downhill = 0
   const events = []
-  for (let i = 0; i < 190; i++) {
+  for (let i = 0; i < 200; i++) {
     events.push(...m.step())
     const { x, y, z } = m.ball.translation()
     highest = Math.max(highest, y - radius)
     if (z < start) {
-      assert.ok(Math.abs(x - mouth) < 0.025)
+      // Compare against the actual sides of the angled approach.
+      const deck = crossover[0].vertices
+      let j = 0
+      while (deck[j + 2] > z && j < deck.length - 6) j += 6
+      assert.ok(x > deck[j] && x < deck[j + 3])
       if (m.ball.linvel().z < 0) uphill++
       else downhill++
     }
@@ -98,12 +102,31 @@ test('the open lane clears the bridge in both directions without a ramp return',
   assert.equal(m.mechanisms.loops, 0)
 })
 
-test('a player can make the crossover from a normal left feed', (t) => {
-  const m = preset(t, 'left')
-  for (let i = 0; i < 690 && !m.mechanisms.loops; i++) {
-    m.held[0] = i >= 155 && i < 191
-    m.step()
-  }
-  assert.equal(m.mechanisms.loops, 1)
-  assert.equal(m.drains, 0)
-})
+// Require a continuous range of A keydown times. A lucky single tick at
+// 240 Hz is easy to reproduce in a test but very difficult to hit by hand.
+for (const [label, id, first, last] of [
+  ['normal feed', 'left', 133, 155],
+  ['fast return', 'clean', 388, 396],
+  ['cradle release', 'left', 192, 206],
+]) {
+  test(`left flipper makes direct ramp shots across a timing window from a ${label}`, (t) => {
+    for (let delay = first; delay <= last; delay++) {
+      const m = preset(t, id)
+      if (label === 'cradle release') {
+        m.held[0] = true
+        for (let i = 0; i < 480; i++) m.step()
+        m.held[0] = false
+      }
+      for (let i = 0; i < delay; i++) m.step()
+      const before = id === 'clean' ? 1 : 0
+      assert.equal(m.mechanisms.loops, before)
+      const events = []
+      for (let i = 0; i < 720 && m.mechanisms.loops === before; i++) {
+        m.held[0] = i < 36
+        events.push(...m.step())
+      }
+      assert.deepEqual(events, ['Overpass', 'Ramp return'], `A pressed at tick ${delay}`)
+      assert.equal(m.drains, 0)
+    }
+  })
+}
