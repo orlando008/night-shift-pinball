@@ -6,11 +6,14 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { deck, studio, softShadow } from './finish.ts'
 import {
   gate,
-  pops,
-  popRadius,
+  popsFor,
+  popRadiusFor,
   slings,
   lowerCover,
-  targets,
+  targetsFor,
+  hasCrossovers,
+  tunnel,
+  isTunnelWall,
   targetName,
   targetWidth,
   targetHeight,
@@ -18,7 +21,7 @@ import {
   paddle,
   pivots,
   pivotZ,
-  dividerTips,
+  dividerTipsFor,
   tipRadius,
   railHeight,
   wallsFor,
@@ -240,7 +243,7 @@ function hardware(table: T.Group, body: T.Group, overlay: T.Group, layout: Layou
     opacity: 0.12,
     depthWrite: false,
   })
-  const crossing = layout === 'crossover'
+  const crossing = hasCrossovers(layout)
   const trackGroups = crossing ? routes.map((route) => route.surfaces) : [tracks[layout]]
   const rightLight = ink(0x83b6ff)
   const rightDeck = metal(0x38618d, 0.5, 0.32)
@@ -320,22 +323,22 @@ function hardware(table: T.Group, body: T.Group, overlay: T.Group, layout: Layou
       }
     }),
   )
-  if (layout === 'workshop')
-    pops.forEach(([x, z], i) => {
-      wire(overlay, new T.CylinderGeometry(popRadius, popRadius, 0.036, 32), x, 0.018, z)
-      disk(rubber, x, z, popRadius, 0.012, 0.023)
-      disk(chrome, x, z, popRadius, 0.025, 0.006)
-      disk(orange, x, z, 0.029, 0.031, 0.009)
-      disk(ivory, x, z, 0.027, 0.037, 0.005)
-      disk(casing, x, z, 0.023, 0.04, 0.002)
-      lamp(
-        'Pop ' + (i + 1),
-        mesh(body, new T.CylinderGeometry(0.02, 0.02, 0.003, 48), amber, x, 0.042, z),
-      )
-      disk(casing, x, z, 0.015, 0.043, 0.002)
-      disk(chrome, x, z, 0.011, 0.044, 0.002)
-      screw(table, x, 0.046, z, 0.006)
-    })
+  const popRadius = popRadiusFor(layout)
+  popsFor(layout).forEach(([x, z], i) => {
+    wire(overlay, new T.CylinderGeometry(popRadius, popRadius, 0.036, 32), x, 0.018, z)
+    disk(rubber, x, z, popRadius, 0.012, 0.023)
+    disk(chrome, x, z, popRadius, 0.025, 0.006)
+    disk(orange, x, z, popRadius - 0.002, 0.031, 0.009)
+    disk(ivory, x, z, popRadius - 0.004, 0.037, 0.005)
+    disk(casing, x, z, popRadius - 0.008, 0.04, 0.002)
+    lamp(
+      'Pop ' + (i + 1),
+      mesh(body, new T.CylinderGeometry(0.02, 0.02, 0.003, 48), amber, x, 0.042, z),
+    )
+    disk(casing, x, z, 0.015, 0.043, 0.002)
+    disk(chrome, x, z, 0.011, 0.044, 0.002)
+    screw(table, x, 0.046, z, 0.006)
+  })
   slings.forEach(({ face, back }, i) => {
     const outline = [face.a, back, face.b]
     mesh(table, solid(outline, 0.025), casing)
@@ -355,7 +358,8 @@ function hardware(table: T.Group, body: T.Group, overlay: T.Group, layout: Layou
       screw(table, x, 0.029, z)
     }
   })
-  const plates = (layout === 'workshop' ? targets : []).map(({ x, z, angle, drop }, i) => {
+  const bank = targetsFor(layout)
+  const plates = bank.map(({ x, z, angle, drop }, i) => {
     const plate = new T.Group(),
       debug = new T.Group()
     body.add(plate)
@@ -379,7 +383,7 @@ function hardware(table: T.Group, body: T.Group, overlay: T.Group, layout: Layou
     )
     box(plate, ivory, 0, 0.019, 0.005, 0.03, 0.021, 0.001)
     box(plate, drop ? orange : teal, 0, 0.019, 0.006, 0.009, 0.009, 0.001).rotation.z = 0.785
-    const name = targetName(i)
+    const name = targetName(i, bank)
     lamp(name, box(plate, drop ? yellow : light, 0, 0.033, 0, 0.03, 0.002, 0.007))
     const indicator = box(
       body,
@@ -397,7 +401,7 @@ function hardware(table: T.Group, body: T.Group, overlay: T.Group, layout: Layou
   // Replay uses the recorded return lane and pulse state.
   const brakeLamps = routes.map(({ feed, end }) => {
     const lamp = ink(0x354b5c)
-    if (layout === 'crossover')
+    if (hasCrossovers(layout))
       for (const side of [-1, 1])
         for (let i = 0; i < 3; i++)
           box(
@@ -445,7 +449,32 @@ export function workshop(canvas: HTMLCanvasElement, layout: Layout) {
   box(table, casing, 0, hole ? -0.06 : -0.039, 0, 0.578, hole ? 0.031 : 0.073, 1.115, 0.015)
   if (hole) box(table, casing, 0, -0.026, 0.539, 0.575, 0.053, 0.022, 0.005)
   if (!hole) box(table, rubber, 0, -0.014, 0, 0.566, 0.027, 1.102, 0.01)
-  const surface = new T.MeshBasicMaterial({ map: deck(layout) })
+  const surface =
+    layout === 'table'
+      ? metal(0x25343e, 0.05, 0.86)
+      : new T.MeshBasicMaterial({ map: deck(layout) })
+  if (layout === 'table') {
+    const z = (tunnel.start + tunnel.roofEnd) / 2
+    const length = tunnel.start - tunnel.roofEnd
+    const cover = new T.MeshBasicMaterial({
+      color: 0xffbd57,
+      transparent: true,
+      opacity: 0.14,
+      depthWrite: false,
+    })
+    box(body, cover, tunnel.x, tunnel.height, z, tunnel.half * 2, 0.002, length)
+    const marker = ink(0xffc578)
+    for (const z of [0.095, 0.058, tunnel.mouth + 0.017]) {
+      for (const side of [-1, 1]) {
+        box(table, marker, tunnel.x + side * 0.009, 0.0008, z, 0.022, 0.001, 0.004).rotation.y =
+          -side * 0.53
+      }
+    }
+    for (const route of routes) {
+      const cue = route === routes[0] ? light : ink(0x83b6ff)
+      box(table, cue, route.mouth, 0.001, route.start, route.mouthHalf * 2, 0.0015, 0.003)
+    }
+  }
   for (const [x, z, u, v] of tiles(hole)) {
     const panel = new T.PlaneGeometry(u - x, v - z)
       .rotateX(-Math.PI / 2)
@@ -471,6 +500,7 @@ export function workshop(canvas: HTMLCanvasElement, layout: Layout) {
     box(table, orange, side * 0.289, 0.013, 0.334, 0.009, 0.026, 0.048, 0.004)
   }
   for (const z of [-0.543, 0.54]) box(table, casing, 0, 0.023, z, 0.57, 0.06, 0.024, 0.004)
+  const tunnelRail = ink(0xffc578)
   for (const wall of wallsFor(layout)) {
     const p = wallPose(wall)
     const { x, z, angle, length } = p
@@ -490,10 +520,19 @@ export function workshop(canvas: HTMLCanvasElement, layout: Layout) {
       w * 0.64,
     ).rotation.y = angle
     if (!wall.rubber && z < 0.25)
-      box(table, light, x, h + 0.002, z, length + 0.0002, 0.001, w * 0.29).rotation.y = angle
+      box(
+        table,
+        isTunnelWall(wall) ? tunnelRail : light,
+        x,
+        h + 0.002,
+        z,
+        length + 0.0002,
+        0.001,
+        w * (isTunnelWall(wall) ? 0.58 : 0.29),
+      ).rotation.y = angle
     wire(overlay, new T.BoxGeometry(length + 0.0002, h, w).rotateY(angle), x, h / 2, z)
   }
-  for (const [x, z] of dividerTips) {
+  for (const [x, z] of dividerTipsFor(layout)) {
     mesh(
       table,
       new T.CylinderGeometry(tipRadius, tipRadius, railHeight, 24),
@@ -685,17 +724,25 @@ export function workshop(canvas: HTMLCanvasElement, layout: Layout) {
     ball.visible = shadow.visible = ballWire.visible = !frame.returning
     ball.position.copy(frame.position)
     halo.visible = false
-    if (layout === 'crossover' && ball.visible) {
+    if (hasCrossovers(layout) && ball.visible) {
       const { x, y, z } = frame.position
       // Leave the lower cue visible through the perspective overlap of both rails.
+      const inTunnel =
+        layout === 'table' &&
+        y < 0.021 &&
+        x > tunnel.x - tunnel.half &&
+        x < tunnel.x + tunnel.half &&
+        z >= tunnel.end &&
+        z <= tunnel.mouth
       const below =
-        y < lowerLimit &&
-        routes.some(
-          ({ bridge }, i) =>
-            x > bridge.left &&
-            x < bridge.right &&
-            Math.abs(z - bridge.z) < (i ? bridge.half : 0.13),
-        )
+        inTunnel ||
+        (y < lowerLimit &&
+          routes.some(
+            ({ bridge }, i) =>
+              x > bridge.left &&
+              x < bridge.right &&
+              Math.abs(z - bridge.z) < (i ? bridge.half : 0.13),
+          ))
       halo.visible = below || y > lowerLimit || (y > radius + 0.001 && nearBase(x, z))
       const cue = below ? lower : frame.rightRamp ? rightRamp : light
       halo.material = cue

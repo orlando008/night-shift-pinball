@@ -3,13 +3,14 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>Night Shift · Crossover · Phase 3</title>
+    <title>Night Shift · Table Playtest</title>
   </head>
   <body>
     <header>
       <div class="brand"><i></i><i></i><i></i>NIGHT SHIFT</div>
-      <span id="phase" class="subtitle">Crossover · Phase 3</span>
-      <nav id="layouts" aria-label="Test layout">
+      <span id="phase" class="subtitle">Table Playtest</span>
+      <nav id="layouts" aria-label="Table and workshops">
+        <a href="?lab=table" data-layout="table">Play</a>
         <a href="?lab=crossover" data-layout="crossover">Crossover</a>
         <a href="?lab=workshop" data-layout="workshop">Workshop</a>
         <a href="?lab=devices" data-layout="devices">Devices</a>
@@ -35,6 +36,14 @@
         </div>
       </section>
       <aside class="left">
+        <section id="gamePanel" class="panel" hidden>
+          <h2>Three-ball game</h2>
+          <div class="ball-count"><span>Ball</span><output id="ballNumber" aria-live="polite">1 of 3</output></div>
+          <div id="gameState" role="status">Ready to launch</div>
+          <div class="data"><span>Plunger</span><output id="gameCharge">0%</output></div>
+          <div class="bar"><div id="gameMeter"></div></div>
+          <button id="restartGame">Restart game</button>
+        </section>
         <section class="panel">
           <h2><span class="pulse">⌁</span> Ball telemetry</h2>
           <div class="reading"><strong id="speed">0.00</strong> m/s</div>
@@ -65,10 +74,19 @@
           <div><kbd data-key="KeyA">A</kbd> Left flipper</div>
           <div><kbd data-key="KeyL">L</kbd> Right flipper</div>
           <div><kbd data-key="KeyP">P</kbd> Pause</div>
-          <div><kbd data-key="KeyR">R</kbd> Reset ball</div>
+          <div><kbd data-key="KeyR">R</kbd> <span id="resetLabel">Reset ball</span></div>
         </section>
       </aside>
       <aside class="right">
+        <section id="tableGuide" class="panel" hidden>
+          <h2>Table shots</h2>
+          <ul class="shot-key">
+            <li><span class="mint">●</span> Left ramp and return</li>
+            <li><span class="blue">●</span> Right ramp and return</li>
+            <li><span class="gold">●</span> Center tunnel</li>
+          </ul>
+          <p>The tunnel leads to bumpers on the upper left and drop targets on the upper right.</p>
+        </section>
         <section class="panel">
           <h2>Camera</h2>
           <div class="options" id="views">

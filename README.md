@@ -2,6 +2,42 @@
 
 A 3D pinball engine and cyberpunk-inspired pinball game built with Three.js and Rapier.
 
+## Whole-table playtest
+
+Open the standalone HTML in a desktop WebGL 2 browser. The default **Play**
+tab starts a three-ball game in the fixed table view at 1×. Hold **Space**
+and release to launch, use **A** and **L** to flip, and press **R** or choose
+**Restart game** to start over. A drain serves the next ball. The third
+drain ends the game. **Crossover**, **Workshop**, **Devices**, and **Returns**
+are separate test layouts.
+
+The mint ramp returns to the left flipper. The blue ramp crosses above its
+approach and feeds the right flipper. A gold, deck-level tunnel opens
+toward the upper bumpers. Three drop targets sit on the right side of the
+upper field. The near bridge, tunnel cover, and shot markers use plain
+materials so the visible geometry is easy to inspect.
+
+### First playtest
+
+Three scripted input games each started at the plunger and ended after three
+drains. The driver chose flips using the approaching ball's position and
+speed, with an eleven-flip limit per ball. No shot presets or ball placements
+were used. The runs are checks on the routes and game flow. Human timing
+and preferences still need playtesting.
+
+| Observation | What the games showed |
+| --- | --- |
+| Left ramp | The mint mouth reads clearly under the near bridge. The left return repeatedly set up another shot. |
+| Right ramp | The blue mouth reads clearly. The return allows a deliberate flip, but a repeat ramp shot takes more precise timing. |
+| Center tunnel | The gold marks distinguish it from the elevated routes. Two passes reached the upper field. The mouth is harder to see under the near bridge, and the games reached it less often. |
+| Upper field | The bumper cluster redirects the ball across the target bank. All three bumpers and all three drop targets registered hits across the runs. |
+| Drains | The lower right guide redirects soft outside feeds into play. The left orbit can still send a launch straight down the left outlane. Two of 41 sampled launch strengths did this, with no stalls in that sweep. |
+
+A controlled timing scan on this table gave about **1.11 s** after the left
+exit and **0.90 s** after the right exit before a repeat shot becomes
+available. The longest repeat windows were about **63 ms** and **38 ms**
+respectively. The scan complements the full games.
+
 ## Physics workshop
 
 Use Node.js 24. Run `npm ci` and `npm run dev` to start the workshop.

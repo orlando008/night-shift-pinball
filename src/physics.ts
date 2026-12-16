@@ -6,7 +6,9 @@ import R from '@dimforge/rapier3d-compat'
 import {
   placementBounds,
   returnGuides,
-  dividerTips,
+  hasCrossovers,
+  tunnel,
+  dividerTipsFor,
   tipRadius,
   railHeight,
   wallsFor,
@@ -77,7 +79,7 @@ export class Machine {
     w.createCollider(R.ColliderDesc.cuboid(0.28, 0.005, 0.55).setTranslation(0, glass + 0.005, 0))
     // Register the nearer bridge before the cabinet. This order keeps the
     // shared solver's left-route delivery within its existing timing limits.
-    if (layout === 'crossover') {
+    if (hasCrossovers(layout)) {
       for (const [i, { vertices, indices }] of routes[1].surfaces.entries()) {
         w.createCollider(
           R.ColliderDesc.trimesh(
@@ -89,6 +91,14 @@ export class Machine {
             .setRestitution(0.08),
         )
       }
+    }
+    if (layout === 'table') {
+      const length = tunnel.start - tunnel.roofEnd
+      w.createCollider(
+        R.ColliderDesc.cuboid(tunnel.half, 0.001, length / 2)
+          .setTranslation(tunnel.x, tunnel.height, (tunnel.start + tunnel.roofEnd) / 2)
+          .setRestitution(0.08),
+      )
     }
     const wallMap = new Map<Wall, R.Collider>()
     for (const wall of wallsFor(layout)) {
@@ -103,10 +113,10 @@ export class Machine {
       wallMap.set(wall, c)
       // A damped guide absorbs the faster downhill feed before the bat.
       // A live rubber here bounces the ball across to the opposite flipper.
-      if (layout === 'crossover' && returnGuides.includes(wall)) c.setRestitution(0.25)
+      if (hasCrossovers(layout) && returnGuides.includes(wall)) c.setRestitution(0.25)
       else if (wall.rubber) this.rubbers.push(c)
     }
-    for (const [x, z] of dividerTips) {
+    for (const [x, z] of dividerTipsFor(layout)) {
       w.createCollider(
         R.ColliderDesc.cylinder(railHeight / 2, tipRadius)
           .setTranslation(x, railHeight / 2, z)
@@ -203,7 +213,7 @@ export class Machine {
     if (
       this.layout === 'devices'
         ? insideWell(x, z, radius)
-        : this.layout === 'crossover'
+        : hasCrossovers(this.layout)
           ? nearBase(x, z)
           : underTrack(x - (this.layout === 'returns' ? wireOffset : 0), z)
     )
@@ -268,7 +278,7 @@ export class Machine {
     })
     if (this.returning) return events
     const p = this.ball.translation()
-    if (this.layout === 'crossover') this.updateBrake(p, events)
+    if (hasCrossovers(this.layout)) this.updateBrake(p, events)
     const v = this.ball.linvel()
     this.settle(p, v)
     this.impact = Math.hypot(v.x - this.previousSpeed.x, v.z - this.previousSpeed.z)
@@ -312,7 +322,7 @@ export class Machine {
     if (
       this.layout === 'devices'
         ? insideWell(p.x, p.z, radius)
-        : this.layout === 'crossover'
+        : hasCrossovers(this.layout)
           ? nearBase(p.x, p.z, radius)
           : nearRamp(this.layout, p.x, p.z, radius)
     )
