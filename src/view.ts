@@ -1,4 +1,5 @@
-import { bridge, feed, end, nearBase, spanOffset, lowerLimit } from './crossover.ts'
+import { routes, nearBase, lowerLimit } from './crossover.ts'
+import { nearSideRamp } from './side-ramps.ts'
 import * as T from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
@@ -6,11 +7,14 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { deck, studio, softShadow } from './finish.ts'
 import {
   gate,
-  pops,
-  popRadius,
+  popsFor,
+  popRadiusFor,
   slings,
   lowerCover,
-  targets,
+  targetsFor,
+  hasRoutedRamps,
+  routesFor,
+  tunnel,
   targetName,
   targetWidth,
   targetHeight,
@@ -18,7 +22,7 @@ import {
   paddle,
   pivots,
   pivotZ,
-  dividerTips,
+  dividerTipsFor,
   tipRadius,
   railHeight,
   wallsFor,
@@ -240,88 +244,104 @@ function hardware(table: T.Group, body: T.Group, overlay: T.Group, layout: Layou
     opacity: 0.12,
     depthWrite: false,
   })
-  const crossing = layout === 'crossover'
-  tracks[layout].forEach(({ vertices, indices }, i) => {
-    const g = new T.BufferGeometry()
-    g.setAttribute('position', new T.BufferAttribute(vertices, 3))
-    g.setIndex(new T.BufferAttribute(indices, 1))
-    g.computeVertexNormals()
-    wire(overlay, g)
-    if (i === 3) {
-      mesh(body, g, guard)
-      return
-    }
-    if (i > 3) {
-      mesh(body, g, skirt)
-      return
-    }
-    if (crossing && i === 0) {
-      // See the lower lane through just the suspended part of the deck.
-      const span = track.clone()
-      Object.assign(span, { transparent: true, opacity: 0.6, depthWrite: false })
-      const offset = spanOffset
-      g.addGroup(0, offset, 0)
-      g.addGroup(offset, 6, 1)
-      g.addGroup(offset + 6, indices.length - offset - 6, 0)
-      body.add(new T.Mesh(g, [track, span]))
-      // Outline the edges at the actual deck height, below the keeper rails.
-      for (const j of [offset, offset + 3]) {
-        const a = new T.Vector3().fromArray(vertices, j)
-        const b = new T.Vector3().fromArray(vertices, j + 6)
-        mesh(table, new T.TubeGeometry(new T.LineCurve3(a, b), 1, 0.0014, 6), light)
+  const rampRoutes = routesFor(layout)
+  const trackGroups = rampRoutes.length
+    ? rampRoutes.map((route) => route.surfaces)
+    : [tracks[layout]]
+  const rightLight = ink(0x83b6ff)
+  const rightDeck = metal(0x38618d, 0.5, 0.32)
+  rightDeck.side = T.DoubleSide
+  trackGroups.forEach((surfaces, routeIndex) =>
+    surfaces.forEach(({ vertices, indices }, i) => {
+      const route = rampRoutes[routeIndex]
+      const marker = routeIndex === 1 ? rightLight : light
+      const deck = routeIndex === 1 ? rightDeck : track
+      const g = new T.BufferGeometry()
+      g.setAttribute('position', new T.BufferAttribute(vertices, 3))
+      g.setIndex(new T.BufferAttribute(indices, 1))
+      g.computeVertexNormals()
+      wire(overlay, g)
+      if (i === 3) {
+        mesh(body, g, guard)
+        return
       }
-    } else mesh(body, g, crossing ? guard : i ? skirt : track)
-    if (i) {
-      const path: T.Vector3[] = []
-      for (let j = 3; j < vertices.length; j += 6) path.push(new T.Vector3().fromArray(vertices, j))
-      const curve = new T.CatmullRomCurve3(path)
-      mesh(table, new T.TubeGeometry(curve, 128, 0.0025, 8), chrome)
-      path.forEach((p) => (p.y += 0.0023))
-      mesh(table, new T.TubeGeometry(new T.CatmullRomCurve3(path), 128, 0.00125, 6), light)
-    } else {
-      // Direction markers follow the actual slope of the deck.
-      for (const j of crossing
-        ? [3, 7, 11, 109, 113, 117]
-        : layout === 'returns'
-          ? [3, 7, 11]
-          : [3, 7, 11, 93, 97, 101]) {
-        const at = (n: number) =>
-          new T.Vector3()
-            .fromArray(vertices, n * 6)
-            .lerp(new T.Vector3().fromArray(vertices, n * 6 + 3), 0.5)
-        const center = at(j)
-        const direction = at(j + 1).sub(at(j - 1))
-        const pitch = Math.atan2(direction.y, Math.abs(direction.z))
-        const root = new T.Group()
-        root.position.copy(center)
-        root.rotation.order = 'YXZ'
-        root.rotation.y = direction.z < 0 ? 0 : Math.PI
-        root.rotation.x = pitch
-        // Turn the arrows in the plane of the incline to follow the approach.
-        if (direction.x)
-          root.rotateY(-Math.atan2(direction.x, Math.hypot(direction.y, direction.z)))
-        body.add(root)
-        for (const side of [-1, 1])
-          box(root, light, 0.007 * side, 0.001, 0, 0.018, 0.001, 0.004).rotation.y = -side * 0.51
+      if (i > 3) {
+        mesh(body, g, skirt)
+        return
       }
-    }
+      if (route && 'bridge' in route && i === 0) {
+        // See the lower lane through just the suspended part of the deck.
+        const span = deck.clone()
+        Object.assign(span, {
+          transparent: true,
+          opacity: routeIndex === 1 ? 0.43 : 0.6,
+          depthWrite: false,
+        })
+        const offset = route.spanOffset
+        g.addGroup(0, offset, 0)
+        g.addGroup(offset, 6, 1)
+        g.addGroup(offset + 6, indices.length - offset - 6, 0)
+        body.add(new T.Mesh(g, [deck, span]))
+        // Outline the edges at the actual deck height, below the keeper rails.
+        for (const j of [offset, offset + 3]) {
+          const a = new T.Vector3().fromArray(vertices, j)
+          const b = new T.Vector3().fromArray(vertices, j + 6)
+          mesh(table, new T.TubeGeometry(new T.LineCurve3(a, b), 1, 0.0014, 6), marker)
+        }
+      } else mesh(body, g, i ? (route ? guard : skirt) : deck)
+      if (i) {
+        const path: T.Vector3[] = []
+        for (let j = 3; j < vertices.length; j += 6)
+          path.push(new T.Vector3().fromArray(vertices, j))
+        const curve = new T.CatmullRomCurve3(path)
+        mesh(table, new T.TubeGeometry(curve, 128, 0.0025, 8), chrome)
+        path.forEach((p) => (p.y += 0.0023))
+        mesh(table, new T.TubeGeometry(new T.CatmullRomCurve3(path), 128, 0.00125, 6), marker)
+      } else {
+        // Direction markers follow the actual slope of the deck.
+        for (const j of route
+          ? [3, 7, 11, ...route.descentMarkers]
+          : layout === 'returns'
+            ? [3, 7, 11]
+            : [3, 7, 11, 93, 97, 101]) {
+          const at = (n: number) =>
+            new T.Vector3()
+              .fromArray(vertices, n * 6)
+              .lerp(new T.Vector3().fromArray(vertices, n * 6 + 3), 0.5)
+          const center = at(j)
+          const direction = at(j + 1).sub(at(j - 1))
+          const pitch = Math.atan2(direction.y, Math.abs(direction.z))
+          const root = new T.Group()
+          root.position.copy(center)
+          root.rotation.order = 'YXZ'
+          root.rotation.y = direction.z < 0 ? 0 : Math.PI
+          root.rotation.x = pitch
+          // Turn the arrows in the plane of the incline to follow the approach.
+          if (direction.x)
+            root.rotateY(-Math.atan2(direction.x, Math.hypot(direction.y, direction.z)))
+          body.add(root)
+          for (const side of [-1, 1])
+            box(root, marker, 0.007 * side, 0.001, 0, 0.018, 0.001, 0.004).rotation.y = -side * 0.51
+        }
+      }
+    }),
+  )
+  const popRadius = popRadiusFor(layout)
+  popsFor(layout).forEach(([x, z], i) => {
+    wire(overlay, new T.CylinderGeometry(popRadius, popRadius, 0.036, 32), x, 0.018, z)
+    disk(rubber, x, z, popRadius, 0.012, 0.023)
+    disk(chrome, x, z, popRadius, 0.025, 0.006)
+    disk(orange, x, z, popRadius - 0.002, 0.031, 0.009)
+    disk(ivory, x, z, popRadius - 0.004, 0.037, 0.005)
+    disk(casing, x, z, popRadius - 0.008, 0.04, 0.002)
+    lamp(
+      'Pop ' + (i + 1),
+      mesh(body, new T.CylinderGeometry(0.02, 0.02, 0.003, 48), amber, x, 0.042, z),
+    )
+    disk(casing, x, z, 0.015, 0.043, 0.002)
+    disk(chrome, x, z, 0.011, 0.044, 0.002)
+    screw(table, x, 0.046, z, 0.006)
   })
-  if (layout === 'workshop')
-    pops.forEach(([x, z], i) => {
-      wire(overlay, new T.CylinderGeometry(popRadius, popRadius, 0.036, 32), x, 0.018, z)
-      disk(rubber, x, z, popRadius, 0.012, 0.023)
-      disk(chrome, x, z, popRadius, 0.025, 0.006)
-      disk(orange, x, z, 0.029, 0.031, 0.009)
-      disk(ivory, x, z, 0.027, 0.037, 0.005)
-      disk(casing, x, z, 0.023, 0.04, 0.002)
-      lamp(
-        'Pop ' + (i + 1),
-        mesh(body, new T.CylinderGeometry(0.02, 0.02, 0.003, 48), amber, x, 0.042, z),
-      )
-      disk(casing, x, z, 0.015, 0.043, 0.002)
-      disk(chrome, x, z, 0.011, 0.044, 0.002)
-      screw(table, x, 0.046, z, 0.006)
-    })
   slings.forEach(({ face, back }, i) => {
     const outline = [face.a, back, face.b]
     mesh(table, solid(outline, 0.025), casing)
@@ -341,7 +361,8 @@ function hardware(table: T.Group, body: T.Group, overlay: T.Group, layout: Layou
       screw(table, x, 0.029, z)
     }
   })
-  const plates = (layout === 'workshop' ? targets : []).map(({ x, z, angle, drop }, i) => {
+  const bank = targetsFor(layout)
+  const plates = bank.map(({ x, z, angle, drop }, i) => {
     const plate = new T.Group(),
       debug = new T.Group()
     body.add(plate)
@@ -365,7 +386,7 @@ function hardware(table: T.Group, body: T.Group, overlay: T.Group, layout: Layou
     )
     box(plate, ivory, 0, 0.019, 0.005, 0.03, 0.021, 0.001)
     box(plate, drop ? orange : teal, 0, 0.019, 0.006, 0.009, 0.009, 0.001).rotation.z = 0.785
-    const name = targetName(i)
+    const name = targetName(i, bank)
     lamp(name, box(plate, drop ? yellow : light, 0, 0.033, 0, 0.03, 0.002, 0.007))
     const indicator = box(
       body,
@@ -380,17 +401,27 @@ function hardware(table: T.Group, body: T.Group, overlay: T.Group, layout: Layou
     indicator.rotation.y = angle
     return { plate, debug, indicator, name }
   })
-  // Flush inserts either side of the return show the 300 ms pulse, including replay.
-  const brakeLamp = ink(0x354b5c)
-  if (layout === 'crossover') {
-    for (const side of [-1, 1]) {
-      for (let i = 0; i < 3; i++) {
-        box(table, brakeLamp, feed + side * 0.022, 0.0003, end + 0.027 + i * 0.022, 0.005, 0.0004, 0.016)
-      }
-    }
-  }
+  // Replay uses the recorded return lane and pulse state.
+  const brakeLamps = rampRoutes.map(({ feed, end }) => {
+    const lamp = ink(0x354b5c)
+    if (hasRoutedRamps(layout))
+      for (const side of [-1, 1])
+        for (let i = 0; i < 3; i++)
+          box(
+            table,
+            lamp,
+            feed + side * 0.022,
+            0.0003,
+            end + 0.027 + i * 0.022,
+            0.005,
+            0.0004,
+            0.016,
+          )
+    return { lamp, feed }
+  })
   return (f: Frame) => {
-    brakeLamp.color.setHex(f.magnetActive ? 0xfff9c0 : 0x354b5c)
+    for (const { lamp, feed } of brakeLamps)
+      lamp.color.setHex(f.magnetActive && f.magnetFeed === feed ? 0xfff9c0 : 0x354b5c)
     arm.rotation.x = gateWire.rotation.x = f.gateAngle
     vane.rotation.x = vaneWire.rotation.x = f.spinnerAngle
     platform.position.y = liftWire.position.y = f.lift
@@ -421,7 +452,55 @@ export function workshop(canvas: HTMLCanvasElement, layout: Layout) {
   box(table, casing, 0, hole ? -0.06 : -0.039, 0, 0.578, hole ? 0.031 : 0.073, 1.115, 0.015)
   if (hole) box(table, casing, 0, -0.026, 0.539, 0.575, 0.053, 0.022, 0.005)
   if (!hole) box(table, rubber, 0, -0.014, 0, 0.566, 0.027, 1.102, 0.01)
-  const surface = new T.MeshBasicMaterial({ map: deck(layout) })
+  const surface =
+    layout === 'table'
+      ? metal(0x25343e, 0.05, 0.86)
+      : new T.MeshBasicMaterial({ map: deck(layout) })
+  if (layout === 'table') {
+    const z = (tunnel.start + tunnel.roofEnd) / 2
+    const length = tunnel.start - tunnel.roofEnd
+    const cover = new T.MeshBasicMaterial({
+      color: 0xffbd57,
+      transparent: true,
+      opacity: 0.2,
+      depthWrite: false,
+    })
+    box(body, cover, tunnel.x, tunnel.height, z, tunnel.half * 2, 0.002, length)
+    const marker = ink(0xffc578)
+    for (const side of [-1, 1]) {
+      box(
+        body,
+        marker,
+        tunnel.x + side * tunnel.half,
+        tunnel.height + 0.001,
+        z,
+        0.003,
+        0.001,
+        length,
+      )
+      box(
+        table,
+        marker,
+        tunnel.x + side * tunnel.flare,
+        0.0008,
+        (tunnel.mouth + tunnel.end) / 2,
+        0.0025,
+        0.001,
+        tunnel.mouth - tunnel.end,
+      )
+    }
+    box(body, marker, tunnel.x, tunnel.height + 0.001, tunnel.start, tunnel.half * 2, 0.001, 0.003)
+    for (const z of [0.095, 0.058, tunnel.mouth + 0.017]) {
+      for (const side of [-1, 1]) {
+        box(table, marker, tunnel.x + side * 0.009, 0.0008, z, 0.022, 0.001, 0.004).rotation.y =
+          -side * 0.53
+      }
+    }
+    for (const [side, route] of routesFor(layout).entries()) {
+      const cue = side === 0 ? light : ink(0x83b6ff)
+      box(table, cue, route.mouth, 0.001, route.start, route.mouthHalf * 2, 0.0015, 0.003)
+    }
+  }
   for (const [x, z, u, v] of tiles(hole)) {
     const panel = new T.PlaneGeometry(u - x, v - z)
       .rotateX(-Math.PI / 2)
@@ -469,7 +548,7 @@ export function workshop(canvas: HTMLCanvasElement, layout: Layout) {
       box(table, light, x, h + 0.002, z, length + 0.0002, 0.001, w * 0.29).rotation.y = angle
     wire(overlay, new T.BoxGeometry(length + 0.0002, h, w).rotateY(angle), x, h / 2, z)
   }
-  for (const [x, z] of dividerTips) {
+  for (const [x, z] of dividerTipsFor(layout)) {
     mesh(
       table,
       new T.CylinderGeometry(tipRadius, tipRadius, railHeight, 24),
@@ -577,6 +656,7 @@ export function workshop(canvas: HTMLCanvasElement, layout: Layout) {
   const ball = mesh(scene, new T.SphereGeometry(radius, 48, 32), metal(0xf3f6ff, 0.83, 0.09))
   const halo = mesh(scene, new T.RingGeometry(0.016, 0.019, 40).rotateX(-Math.PI / 2), light)
   const lower = ink(0xffb35f)
+  const rightRamp = ink(0x83b6ff)
   const ballWire = new T.Group()
   wire(ballWire, new T.SphereGeometry(radius, 12, 8))
   overlay.add(ballWire)
@@ -660,15 +740,34 @@ export function workshop(canvas: HTMLCanvasElement, layout: Layout) {
     ball.visible = shadow.visible = ballWire.visible = !frame.returning
     ball.position.copy(frame.position)
     halo.visible = false
-    if (layout === 'crossover' && ball.visible) {
+    if (hasRoutedRamps(layout) && ball.visible) {
       const { x, y, z } = frame.position
       // Leave the lower cue visible through the perspective overlap of both rails.
+      const inTunnel =
+        layout === 'table' &&
+        y < 0.021 &&
+        x > tunnel.x - tunnel.half &&
+        x < tunnel.x + tunnel.half &&
+        z >= tunnel.end &&
+        z <= tunnel.mouth
       const below =
-        x > bridge.left && x < bridge.right && Math.abs(z - bridge.z) < 0.13 && y < lowerLimit
-      halo.visible = below || y > lowerLimit || (y > radius + 0.001 && nearBase(x, z))
-      halo.material = below ? lower : light
+        inTunnel ||
+        (layout === 'crossover' &&
+          y < lowerLimit &&
+          routes.some(
+            ({ bridge }, i) =>
+              x > bridge.left &&
+              x < bridge.right &&
+              Math.abs(z - bridge.z) < (i ? bridge.half : 0.13),
+          ))
+      halo.visible =
+        below ||
+        y > lowerLimit ||
+        (y > radius + 0.001 && (layout === 'table' ? nearSideRamp : nearBase)(x, z))
+      const cue = below ? lower : frame.rightRamp ? rightRamp : light
+      halo.material = cue
       halo.position.set(x, y, z)
-      trail.material.color.copy(below ? lower.color : light.color)
+      trail.material.color.copy(cue.color)
     }
     shadow.visible = ball.visible && ball.position.y >= radius - 0.002
     ball.quaternion.copy(frame.rotation)

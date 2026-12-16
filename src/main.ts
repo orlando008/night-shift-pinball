@@ -3,6 +3,7 @@ import R from '@dimforge/rapier3d-compat'
 import { Machine, defaults, dt, type Frame } from './physics.ts'
 import { stroke, radius, labFor, type Layout } from './table.ts'
 import { workshop } from './view.ts'
+import { TableGame } from './game.ts'
 
 const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
 const button = (id: string) => el<HTMLButtonElement>(id)
@@ -18,15 +19,35 @@ async function start() {
     link.href = url.href
   }
   const layout: Layout =
-    requested === 'devices' || requested === 'returns' || requested === 'workshop'
+    requested === 'devices' ||
+    requested === 'returns' ||
+    requested === 'workshop' ||
+    requested === 'crossover'
       ? requested
-      : 'crossover'
-  const phase = layout === 'crossover' ? 'Crossover · Phase 3' : 'Mechanisms · Phase 2'
+      : 'table'
+  const game = layout === 'table' ? new TableGame() : undefined
+  const phase =
+    layout === 'table'
+      ? 'Table Playtest'
+      : layout === 'crossover'
+        ? 'Crossover · Phase 3'
+        : 'Mechanisms · Phase 2'
+  document.body.classList.toggle('game', Boolean(game))
+  el('gamePanel').hidden = el('tableGuide').hidden = !game
+  if (game) {
+    el('resetLabel').textContent = 'Restart'
+    button('reset').title = 'Restart game (R)'
+    button('reset').setAttribute('aria-label', 'Restart game')
+  }
   document.title = 'Night Shift · ' + phase
   el('phase').textContent = phase
   el('guide').hidden = layout !== 'crossover'
   document.querySelector('[data-layout="' + layout + '"]')!.setAttribute('aria-current', 'page')
-  const sim = new Machine(layout)
+  const sim = game?.machine ?? new Machine(layout)
+  const gameMeter = game ? el('gameMeter') : null
+  const ballNumber = game ? el('ballNumber') : null
+  const gameState = game ? el('gameState') : null
+  const gameCharge = game ? el('gameCharge') : null
   const canvas = el<HTMLCanvasElement>('scene')
   const view = workshop(canvas, layout)
   const graph = el<HTMLCanvasElement>('graph').getContext('2d')!
@@ -71,7 +92,7 @@ async function start() {
       sound(238, 0.055)
     sim.held[0] = active.has('KeyA')
     sim.held[1] = active.has('KeyL')
-    sim.pulling = active.has('Space')
+    sim.pulling = active.has('Space') && (!game || game.state === 'Ready to launch')
   }
   function release() {
     keys.clear()
@@ -90,7 +111,8 @@ async function start() {
   function reset() {
     playback = null
     setPlacement(false)
-    sim.serve()
+    if (game) game.restart()
+    else sim.serve()
     history = []
     paused = false
     expiry = 0
@@ -99,7 +121,7 @@ async function start() {
     paused = !paused
     release()
   }
-  button('reset').onclick = reset
+  button('reset').onclick = button('restartGame').onclick = reset
   button('pause').onclick = pause
   button('replay').onclick = () => {
     playback = playback === null ? 0 : null
@@ -202,27 +224,29 @@ async function start() {
   })
   button('fire').onclick = () => launch(true)
 
-  const { title, first, second, shots } = labFor(layout)
-  el('labTitle').textContent = title
-  el('metric1').textContent = first
-  el('metric2').textContent = second
-  for (const {
-    id,
-    preset: [label, x, z, vx, vz],
-  } of shots) {
-    const b = document.createElement('button')
-    b.dataset.shot = id
-    b.textContent = label
-    el('presets').append(b)
-    b.onclick = () => {
-      enableSound()
-      playback = null
-      paused = false
-      expiry = 0
-      history = []
-      setPlacement(false)
-      sim.place(x, z, vx, vz)
-      if (matchMedia('(max-width:760px)').matches) window.scrollTo(0, 0)
+  if (layout !== 'table') {
+    const { title, first, second, shots } = labFor(layout)
+    el('labTitle').textContent = title
+    el('metric1').textContent = first
+    el('metric2').textContent = second
+    for (const {
+      id,
+      preset: [label, x, z, vx, vz],
+    } of shots) {
+      const b = document.createElement('button')
+      b.dataset.shot = id
+      b.textContent = label
+      el('presets').append(b)
+      b.onclick = () => {
+        enableSound()
+        playback = null
+        paused = false
+        expiry = 0
+        history = []
+        setPlacement(false)
+        sim.place(x, z, vx, vz)
+        if (matchMedia('(max-width:760px)').matches) window.scrollTo(0, 0)
+      }
     }
   }
 
@@ -314,10 +338,10 @@ async function start() {
       } else {
         acc += elapsed
         while (acc >= dt) {
-          const events = sim.step()
+          const events = game ? game.step() : sim.step()
           for (const event of events)
             sound(
-              event === 'Ramp return'
+              event.toLowerCase().endsWith('ramp return')
                 ? 1550
                 : event.startsWith('Pop')
                   ? 880
@@ -345,27 +369,35 @@ async function start() {
     view.draw(frame, tail, toggle('debug'))
     if (now - ui > 40) {
       ui = now
-      plot(idx)
-      el('speed').textContent = frame.returning ? '0.00' : frame.speed.toFixed(2)
-      el('rpm').textContent = (frame.returning ? 0 : Math.round(frame.rpm)) + ' rpm'
-      el('contact').textContent = frame.recent
-      el('drops').textContent =
-        layout === 'devices'
-          ? Math.round((frame.spinnerSpeed * 30) / Math.PI) + ' rpm'
-          : layout === 'returns' || layout === 'crossover'
-            ? Math.max(0, Math.round((frame.position.y - radius) * 1000)) + ' mm'
-            : frame.dropped.filter(Boolean).length + ' / ' + frame.dropped.length
-      el('loops').textContent = layout === 'devices' ? frame.scoop : String(frame.loops)
-      el('drains').textContent = String(frame.drains)
-      el('charge').textContent = el('meter').style.width =
-        Math.round((frame.compression / stroke) * 100) + '%'
+      if (game && ballNumber && gameState && gameCharge && gameMeter) {
+        const number = game.ballNumber + ' of 3'
+        if (ballNumber.textContent !== number) ballNumber.textContent = number
+        if (gameState.textContent !== game.state) gameState.textContent = game.state
+        gameCharge.textContent = gameMeter.style.width =
+          Math.round((frame.compression / stroke) * 100) + '%'
+      } else {
+        el('speed').textContent = frame.returning ? '0.00' : frame.speed.toFixed(2)
+        el('rpm').textContent = (frame.returning ? 0 : Math.round(frame.rpm)) + ' rpm'
+        el('contact').textContent = frame.recent
+        el('drops').textContent =
+          layout === 'devices'
+            ? Math.round((frame.spinnerSpeed * 30) / Math.PI) + ' rpm'
+            : layout === 'returns' || layout === 'crossover'
+              ? Math.max(0, Math.round((frame.position.y - radius) * 1000)) + ' mm'
+              : frame.dropped.filter(Boolean).length + ' / ' + frame.dropped.length
+        el('loops').textContent = layout === 'devices' ? frame.scoop : String(frame.loops)
+        el('drains').textContent = String(frame.drains)
+        el('charge').textContent = el('meter').style.width =
+          Math.round((frame.compression / stroke) * 100) + '%'
+        plot(idx)
+      }
       el('status').textContent = paused
         ? 'Paused'
         : placing
           ? 'Placing'
           : playback !== null
             ? 'Replay'
-            : 'Live'
+            : (game?.state ?? 'Live')
       button('pause').textContent = paused ? '▶' : 'Ⅱ'
       button('pause').setAttribute('aria-label', paused ? 'Resume' : 'Pause')
       button('replay').disabled = history.length < 2
@@ -377,9 +409,11 @@ async function start() {
             ? 'Click the playfield'
             : paused
               ? 'Paused · P to resume'
-              : frame.returning
-                ? 'Returning ball'
-                : ''
+              : game?.state === 'Game over'
+                ? 'Game over · R to restart'
+                : frame.returning
+                  ? 'Returning ball'
+                  : ''
     }
     requestAnimationFrame(animate)
   }

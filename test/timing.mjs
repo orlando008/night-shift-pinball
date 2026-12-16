@@ -1,3 +1,4 @@
+import { routes } from '../src/crossover.ts'
 import { Machine, dt } from '../src/physics.ts'
 import { labFor } from '../src/table.ts'
 
@@ -5,6 +6,9 @@ import { labFor } from '../src/table.ts'
 // Each press starts in a fresh world, with no contacts left from previous trials.
 function trial(id, delay, cradle, settings) {
   const m = new Machine('crossover')
+  const flipper = id.startsWith('right') ? 1 : 0
+  const route = routes[flipper]
+  const fromRamp = id === 'clean' || id === 'rightClean'
   try {
     const [, x, z, vx, vz] = labFor('crossover').shots.find((s) => s.id === id).preset
     if (settings) {
@@ -13,24 +17,24 @@ function trial(id, delay, cradle, settings) {
     }
     m.place(x, z, vx, vz)
     if (cradle) {
-      m.held[0] = true
+      m.held[flipper] = true
       for (let i = 0; i < 480; i++) m.step()
-      m.held[0] = false
+      m.held[flipper] = false
     }
     for (let i = 0; i < delay; i++) m.step()
     const before = m.mechanisms.loops
     if (m.drains) return 'd'
-    if (before !== (id === 'clean' ? 1 : 0)) return '.'
+    if (before !== (fromRamp ? 1 : 0)) return '.'
 
     const events = []
     for (let i = 0; i < 720 && m.mechanisms.loops === before && !m.returning; i++) {
-      m.held[0] = i < 36
+      m.held[flipper] = i < 36
       events.push(...m.step())
     }
     if (m.drains) return 'd'
-    if (events.join() === 'Overpass,Ramp return') return 'R'
-    if (events.includes('Rollback')) return 'b'
-    if (events.includes('Underpass')) return 'u'
+    if (events.join() === `${route.over},${route.returned}`) return 'R'
+    if (events.includes(route.rollback)) return 'b'
+    if (events.some((event) => routes.some(({ under }) => event === under))) return 'u'
     return '.'
   } finally {
     m.free()

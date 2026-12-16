@@ -2,6 +2,34 @@
 
 A 3D pinball engine and cyberpunk-inspired pinball game built with Three.js and Rapier.
 
+## Whole-table playtest
+
+Open the standalone HTML in a desktop WebGL 2 browser. The default **Play**
+tab starts a three-ball game in the fixed table view at 1×. Hold **Space**
+and release to launch, use **A** and **L** to flip, and press **R** or choose
+**Restart game** to start over. A drain serves the next ball. The third
+drain ends the game. **Crossover**, **Workshop**, **Devices**, and **Returns**
+are separate test layouts.
+
+The mint and blue ramps curve around the sides and feed their own inlanes.
+The gold lane runs straight up the middle at deck level. The two elevated
+tracks have about 34% less projected deck area than the first whole-table
+draft. They leave the middle open in the fixed desktop view. The tunnel
+cover widened from 52 mm to 114 mm.
+
+### Layout playtest
+
+| Shot | How it plays |
+| --- | --- |
+| Center tunnel | Aim through the gold chevrons from either flipper. The lane has a continuous direct-shot window of 75 ms from each tested inlane feed. The first layout had no direct clears in scans from those feeds. |
+| Side ramps | The further-out diagonal shots from the opposite flippers reach the smaller ramp mouths. Each ramp returns to its own inlane. The ramp shots still take more precise timing than the center. |
+| Launches | The revised table cleared all 41 sampled launches without a stall. Two still went directly down the left outlane before reaching a flipper. |
+
+Three scripted full games at 1× recorded 30 tunnel clears, up from 2 in the
+prior draft with the same launches and flipper policy. They also logged 15
+side-ramp returns. The direct timing checks use physical flipper presses
+from repeatable inlane feeds, with redirects excluded.
+
 ## Physics workshop
 
 Use Node.js 24. Run `npm ci` and `npm run dev` to start the workshop.
@@ -23,63 +51,59 @@ are in metres. The slope setting rotates gravity relative to the cabinet.
 The ball is dynamic. The plunger and flippers are kinematic with contact
 response handled by Rapier. The cabinet uses shared geometry in `src/table.ts`.
 
-## Phase 3 playtest · Crossover 01
+## Phase 3 playtest · Two crossovers
 
-Open the single HTML build in a desktop browser. It starts on **Crossover**
-with the fixed **Table** camera at **1×**. Keep the default physics for these
-checks. The presets set the initial position and velocity only. The same
-simulation handles a flipper shot or a plunger launch.
+Open the standalone HTML in a desktop browser. It starts on **Crossover**
+with the fixed **Table** camera at **1×**. Use the default physics settings.
+Presets set initial ball position and velocity. Flipper shots use the same
+simulation.
 
-- **Clean shot** enters the mint ramp just right of center, crosses above the open
-  lane and slows on the straight descent. At the exit, the return counter
-  increments and the lane lights flash for the 0.3-second magnet pulse.
-  Tap **A** as the ball reaches the outer third of the left flipper.
-- **Weak shot** takes the same line, slows on the incline and rolls back
-  out of the mouth. Look for **Rollback** before the next sling contact.
-- **Underpass** follows the amber guide up and back under the bridge. Watch
-  for 0 mm elevation and an unchanged return count.
-- **Left feed** puts the ball in the inlane for manual aiming practice.
-  Tap **A** when the ball reaches the outer third of the bat, before the tip.
-  To practice from a catch, hold **A** until the ball settles, release and
-  flip as it rolls outward. Use **R** to go back to the plunger.
+| Preset | What to watch |
+| --- | --- |
+| Left clean | The ball enters the mint **A RAMP**, crosses the far bridge and feeds the left flipper. |
+| Right clean | The ball takes the nearer blue **L RAMP**, crosses above the left approach and feeds the right flipper. |
+| Left weak / Right weak | The ball climbs, reverses and exits the same mouth. Watch for the corresponding rollback event. |
+| Left feed / Right feed | Start in the corresponding inlane. Tap **A** or **L** as the ball rolls toward the tip. |
+| Underpass | The ball follows the amber lane underneath the far bridge in both directions at deck height. |
 
-The ring and trail distinguish the elevated mint route from the amber
-approach under the span. The collision overlay and replay are available
-for closer inspection. Timing, visibility and the feel of the left return
-are the playtest questions for this first layout.
+The ring and trail show the level of the ball. The near span is translucent
+so the left shot remains visible as it passes below the right route. The
+left ramp and return geometry are carried forward from the first crossover.
+The deck lane through the left span is reserved for the center tunnel.
+The clearance check samples the lane from z = −0.35 m to −0.10 m.
 
-### Left-flipper timing at 1×
+### Flipper timing at 1×
 
 Run `node test/timing-scan.mjs` to measure direct returns at the default
-settings. Each trial presses **A** for 150 ms, moving the press one physics
-tick (1/240 s) later. A success requires another trip over the bridge and
-back without a sling redirect. Delays start at preset launch, or at release
-after a two-second hold for the cradle test.
+settings. Each trial moves a 150 ms press by one physics tick (1/240 s).
+A success requires a trip over the corresponding bridge and back without a
+sling redirect. Ticks start at the preset launch, or at release after a
+two-second hold for the cradle test.
 
-| Shot | Longest continuous window (ticks) | Width | Test minimum |
-| --- | --- | ---: | ---: |
-| Left feed | 133–155 | 96 ms | 80 ms |
-| Clean shot follow-up | 595–612 | 75 ms | 60 ms |
-| Left feed after a cradle | 192–206 | 63 ms | 50 ms |
+| Shot | Longest continuous window (ticks) | Width |
+| --- | --- | ---: |
+| Left feed | 133–155 | 96 ms |
+| Left clean follow-up | 599–615 | 71 ms |
+| Left feed after a cradle | 192–206 | 63 ms |
+| Right feed | 166–177 | 50 ms |
+| Right clean follow-up | 452–460 | 38 ms |
 
-The clean-shot follow-up has a second run at 614–622 (38 ms) after a
-one-tick rollback at 613, so presses from 595 to 622 nearly all make the ramp.
-
-These are simulated input windows. Browser and keyboard latency can affect
-how the timing feels. Tests allow the window edges to move while checking
-that the window around the suggested press stays wide enough.
+At 1× the clean-shot return gives about 1.12 s on the left and 0.90 s on the
+right from the exit switch to the start of the follow-up window. The right
+shot still asks for more precise timing. Browser and keyboard latency can
+affect how the same simulation feels during play.
 
 ### Return consistency
 
-The ramp brake and switched magnet use Rapier damping on both speed and
-spin. They do not steer the ball. The exit switch starts a 72-tick pulse
-in the left lane. Placing or serving a ball cancels the pulse. Replay uses
-the recorded lamp state.
+Both routes slow linear and angular motion on descent. The exit switch pulses
+the magnet in the corresponding inlane for 72 ticks on the left or 52 ticks
+on the right. The lane lights show the pulse in live play and replay.
+Placing or serving a ball cancels the pulse. The tapered support ends guide
+deck-level shots around the supports below the nearer span.
 
-Run `node test/return-check.mjs` to check the exit angle and delivery
-across five slopes and eleven shot strengths, then scan follow-up timing
-under different slope and flipper settings. The default timing windows
-above are specific to the stock physics settings.
+Run `node test/return-check.mjs` for the left-route exit heading, delivery
+and timing at alternate settings. `npm run soak` exercises both routes and
+the three workshop layouts from the plunger.
 
 ## Phase 2 playtest
 

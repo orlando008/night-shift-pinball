@@ -1,11 +1,15 @@
-import { lowerLimit, inSpan, mouthHalf, mouth, start, feed, end } from './crossover.ts'
+import { lowerLimit, crossesSpan } from './crossover.ts'
 import R from '@dimforge/rapier3d-compat'
 import {
   type Layout,
   tracks,
-  pops,
-  popRadius,
-  targets,
+  popsFor,
+  popRadiusFor,
+  targetsFor,
+  hasRoutedRamps,
+  routesFor,
+  type RampRoute,
+  tunnel,
   targetName,
   targetWidth,
   targetHeight,
@@ -47,6 +51,10 @@ export class Mechanisms {
   private bank: R.Collider[] = []
   private resetBank = 0
   private stage = 0
+  private tunnelEntered = false
+  private readonly targets: ReturnType<typeof targetsFor>
+  private route?: RampRoute
+  private readonly rampRoutes: ReturnType<typeof routesFor>
   private tick = 0
   private last = new Map<string, number>()
   recent = '—'
@@ -59,6 +67,8 @@ export class Mechanisms {
     rubbers: R.Collider[],
   ) {
     this.layout = layout
+    this.targets = targetsFor(layout)
+    this.rampRoutes = routesFor(layout)
     this.gate = new Rotor(world, true)
     if (layout === 'returns') {
       for (const { x, y, z, angle, length } of wireSegments()) {
@@ -77,7 +87,8 @@ export class Mechanisms {
     }
     // Smooth the deck seams only. The side walls and cover need double-sided
     // contacts for both shots on the track and shots approaching from outside.
-    for (const [i, s] of tracks[layout].entries()) {
+    const surfaces = tracks[layout]
+    for (const [i, s] of surfaces.entries()) {
       world.createCollider(
         R.ColliderDesc.trimesh(
           s.vertices,
@@ -106,18 +117,17 @@ export class Mechanisms {
         pair(post, 'Post ' + (i + 1), () => {})
       })
     }
-    if (layout === 'workshop')
-      pops.forEach(([x, z], i) => {
-        const c = world.createCollider(
-          R.ColliderDesc.cylinder(0.018, popRadius)
-            .setTranslation(x, 0.018, z)
-            .setRestitution(0.46),
-        )
-        pair(c, 'Pop ' + (i + 1), (ball) => {
-          const p = ball.translation()
-          this.kick(ball, p.x - x, p.z - z, 1.32)
-        })
+    popsFor(layout).forEach(([x, z], i) => {
+      const c = world.createCollider(
+        R.ColliderDesc.cylinder(0.018, popRadiusFor(layout))
+          .setTranslation(x, 0.018, z)
+          .setRestitution(0.46),
+      )
+      pair(c, 'Pop ' + (i + 1), (ball) => {
+        const p = ball.translation()
+        this.kick(ball, p.x - x, p.z - z, 1.32)
       })
+    })
     slings.forEach(({ face }, i) => {
       const nx = face.b[1] - face.a[1],
         nz = face.a[0] - face.b[0]
@@ -132,38 +142,33 @@ export class Mechanisms {
         this.kick(ball, side * nx, side * nz, 1.16)
       })
     })
-    if (layout === 'workshop')
-      targets.forEach(({ x, z, angle, drop }, i) => {
-        const pose = R.RigidBodyDesc.kinematicPositionBased()
-          .setTranslation(x, targetHeight / 2, z)
-          .setRotation(yaw(angle))
-        const shape = R.ColliderDesc.cuboid(
-          targetWidth / 2,
-          targetHeight / 2,
-          targetDepth / 2,
-        ).setRestitution(0.54)
-        const c = drop
-          ? world.createCollider(shape, world.createRigidBody(pose))
-          : world.createCollider(
-              shape.setTranslation(x, targetHeight / 2, z).setRotation(yaw(angle)),
-            )
+    this.targets.forEach(({ x, z, angle, drop }, i) => {
+      const pose = R.RigidBodyDesc.kinematicPositionBased()
+        .setTranslation(x, targetHeight / 2, z)
+        .setRotation(yaw(angle))
+      const shape = R.ColliderDesc.cuboid(
+        targetWidth / 2,
+        targetHeight / 2,
+        targetDepth / 2,
+      ).setRestitution(0.54)
+      const c = drop
+        ? world.createCollider(shape, world.createRigidBody(pose))
+        : world.createCollider(shape.setTranslation(x, targetHeight / 2, z).setRotation(yaw(angle)))
+      if (drop) {
+        this.bank.push(c)
+        this.dropping.push(false)
+        this.travel.push(0)
+      }
+      pair(c, targetName(i, this.targets), (_ball, _before, incoming) => {
         if (drop) {
-          this.bank.push(c)
-          this.dropping.push(false)
-          this.travel.push(0)
+          // A resting ball touching the plate should not count as a strike.
+          const normalSpeed = Math.abs(incoming.x * Math.sin(angle) + incoming.z * Math.cos(angle))
+          if (normalSpeed < 0.12 || this.dropping[i] || this.travel[i] > 0) return false
+          this.dropping[i] = true
+          if (this.dropping.every(Boolean)) this.resetBank = this.tick + 240
         }
-        pair(c, targetName(i), (_ball, _before, incoming) => {
-          if (drop) {
-            // A resting ball touching the plate should not count as a strike.
-            const normalSpeed = Math.abs(
-              incoming.x * Math.sin(angle) + incoming.z * Math.cos(angle),
-            )
-            if (normalSpeed < 0.12 || this.dropping[i] || this.travel[i] > 0) return false
-            this.dropping[i] = true
-            if (this.dropping.every(Boolean)) this.resetBank = this.tick + 240
-          }
-        })
       })
+    })
   }
 
   // Coil impulse is applied along the face normal, leaving tangential speed and spin intact.
@@ -181,9 +186,13 @@ export class Mechanisms {
     this.dropping.fill(false)
     this.travel.fill(0)
     this.bank.forEach((c, i) =>
-      c.parent()!.setTranslation({ x: targets[i].x, y: targetHeight / 2, z: targets[i].z }, true),
+      c
+        .parent()!
+        .setTranslation({ x: this.targets[i].x, y: targetHeight / 2, z: this.targets[i].z }, true),
     )
     this.resetBank = this.stage = 0
+    this.route = undefined
+    this.tunnelEntered = false
     this.last.clear()
     this.recent = '—'
   }
@@ -211,9 +220,9 @@ export class Mechanisms {
           : old
       this.travel[i] = next
       c.parent()!.setNextKinematicTranslation({
-        x: targets[i].x,
+        x: this.targets[i].x,
         y: targetHeight / 2 - next * (targetHeight + 0.003),
-        z: targets[i].z,
+        z: this.targets[i].z,
       })
     })
     simulate().drainCollisionEvents((a, b, started) => {
@@ -227,25 +236,83 @@ export class Mechanisms {
     if (this.spinner) this.turns += (this.spinner.body.angvel().x * dt) / (2 * Math.PI)
     if (!ball.isEnabled() || this.layout === 'devices') return events
     const q = ball.translation()
-    if (this.layout === 'crossover') {
-      if (Math.abs(q.x - mouth) < mouthHalf) {
-        if (p.z >= start && q.z < start) this.stage = 1
-        if (p.z < start && q.z >= start && this.stage) {
-          this.record('Rollback', events)
-          this.stage = 0
+    if (this.layout === 'table') {
+      const inside = Math.abs(q.x - tunnel.x) < tunnel.half && q.y < 0.021
+      if (p.z >= tunnel.start && q.z < tunnel.start && inside) {
+        this.tunnelEntered = true
+        this.record('Tunnel entry', events)
+      }
+      if (
+        this.tunnelEntered &&
+        p.z > tunnel.end &&
+        q.z <= tunnel.end &&
+        Math.abs(q.x - tunnel.x) < tunnel.flare &&
+        q.y < 0.021
+      ) {
+        this.record('Tunnel clear', events)
+        this.tunnelEntered = false
+      }
+      if (q.z >= tunnel.start) this.tunnelEntered = false
+    }
+    if (hasRoutedRamps(this.layout)) {
+      for (const route of this.rampRoutes) {
+        if (
+          !this.route &&
+          p.z >= route.start &&
+          q.z < route.start &&
+          Math.abs(q.x - route.mouth) < route.mouthHalf
+        ) {
+          this.route = route
+          this.stage = 1
+        }
+        if ('crestZ' in route) {
+          if (
+            this.route === route &&
+            this.stage === 1 &&
+            p.z >= route.crestZ &&
+            q.z < route.crestZ &&
+            q.y > lowerLimit
+          ) {
+            this.stage = 2
+            this.record(route.over, events)
+          }
+        } else if (crossesSpan(route.bridge, q.x, q.z) && !crossesSpan(route.bridge, p.x, p.z)) {
+          if (this.layout === 'crossover' && !this.route && q.y < lowerLimit)
+            this.record(route.under, events)
+          else if (this.route === route && this.stage === 1 && q.y >= lowerLimit) {
+            this.stage = 2
+            this.record(route.over, events)
+          }
         }
       }
-      if (inSpan(q.x, q.z) && !inSpan(p.x, p.z)) {
-        if (q.y < lowerLimit) this.record('Underpass', events)
-        else if (this.stage === 1) {
-          this.stage = 2
-          this.record('Overpass', events)
-        }
-      }
-      if (this.stage === 2 && p.z < end && q.z >= end && Math.abs(q.x - feed) < 0.024) {
+      const route = this.route
+      if (
+        route &&
+        p.z < route.start &&
+        q.z >= route.start &&
+        Math.abs(q.x - route.mouth) < route.mouthHalf
+      ) {
+        this.record(route.rollback, events)
+        this.route = undefined
         this.stage = 0
+      } else if (
+        route &&
+        this.stage === 2 &&
+        p.z < route.end &&
+        q.z >= route.end &&
+        Math.abs(q.x - route.feed) < 0.024
+      ) {
         this.loops++
-        this.record('Ramp return', events)
+        this.record(route.returned, events)
+        this.route = undefined
+        this.stage = 0
+      }
+      const pastRamp =
+        route &&
+        q.z > ('crestZ' in route && this.stage === 2 ? route.end + 0.03 : route.start + 0.05)
+      if (pastRamp) {
+        this.route = undefined
+        this.stage = 0
       }
       return events
     }
@@ -263,7 +330,7 @@ export class Mechanisms {
 
   blocked(p: R.Vector) {
     return this.bank.some((_, i) => {
-      const { x, z, angle } = targets[i]
+      const { x, z, angle } = this.targets[i]
       const dx = p.x - x,
         dz = p.z - z
       return (
@@ -292,6 +359,7 @@ export class Mechanisms {
       travel: [...this.travel],
       lit: [...this.last].filter(([, tick]) => this.tick - tick < 45).map(([name]) => name),
       recent: this.recent,
+      rightRamp: this.route !== undefined && this.route === this.rampRoutes[1],
       loops: this.loops,
     }
   }

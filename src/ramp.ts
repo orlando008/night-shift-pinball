@@ -67,7 +67,7 @@ function returnY(i: number) {
   return (rise - 0.018) * (1 - ease((i - 80) / 40))
 }
 // Two points at each station describe a deck, guard or vertical wall.
-function strip(path: Section[], side: number, cover = false, raised = false) {
+function strip(path: Section[], side: number, cover = false, raised = false, clearance = lip) {
   const vertices: number[] = [],
     indices: number[] = []
   for (const { x, y, z, nx, nz, half, bank = 0 } of path) {
@@ -77,7 +77,13 @@ function strip(path: Section[], side: number, cover = false, raised = false) {
       const deckY = y + bank * d
       vertices.push(
         x + nx * d,
-        side ? (edge < 0 ? (raised ? deckY : 0) : deckY + lip) : deckY + (cover ? lip : 0),
+        side
+          ? edge < 0
+            ? raised
+              ? deckY
+              : 0
+            : deckY + clearance
+          : deckY + (cover ? clearance : 0),
         z + nz * d,
       )
     }
@@ -85,12 +91,12 @@ function strip(path: Section[], side: number, cover = false, raised = false) {
   }
   return { vertices: new Float32Array(vertices), indices: new Uint32Array(indices) }
 }
-export function channel(path: Section[], raised = false) {
+export function channel(path: Section[], raised = false, clearance = lip) {
   return [
     strip(path, 0),
-    strip(path, -1, false, raised),
-    strip(path, 1, false, raised),
-    strip(path, 0, true),
+    strip(path, -1, false, raised, clearance),
+    strip(path, 1, false, raised, clearance),
+    strip(path, 0, true, raised, clearance),
   ]
 }
 export const ramp = channel(sections)

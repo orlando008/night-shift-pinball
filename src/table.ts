@@ -1,4 +1,5 @@
-import { center, crossover } from './crossover.ts'
+import { sideRamps } from './side-ramps.ts'
+import { center, crossover, routes } from './crossover.ts'
 import { entry, exit, wireOffset, ramp, bankedRamp } from './ramp.ts'
 
 // Metres in the playfield frame. +Z points downhill, +Y points toward the glass.
@@ -15,7 +16,7 @@ export const pivotZ = 0.347
 export const length = 0.094
 export const down = 0.435
 export type Point = [number, number]
-export type Wall = { a: Point; b: Point; thickness: number; rubber: boolean }
+export type Wall = { a: Point; b: Point; thickness: number; rubber: boolean; height?: number }
 export const walls: Wall[] = []
 
 function rail(a: Point, b: Point, thickness = 0.008, rubber = false) {
@@ -36,6 +37,7 @@ rail([shooterWallX, 0.485], [0.264, 0.485])
 export const dividerTips: Point[] = []
 export const tipRadius = 0.0055
 export const returnGuides: Wall[] = []
+const dividers: Wall[] = []
 export const slings: { face: Wall; back: Point }[] = []
 for (const [i, pivot] of pivots.entries()) {
   const side = i === 0 ? -1 : 1
@@ -43,6 +45,7 @@ for (const [i, pivot] of pivots.entries()) {
   // Round off the flat ends so a slow ball can roll into either lane.
   dividerTips.push(at(0.0825, 0.18))
   rail(at(0.082, 0.18), at(0.082, 0.51))
+  dividers.push(walls[walls.length - 1])
   // Carry slow feeds just beyond the crown of the flipper pivot.
   const guide = { a: at(0.082, 0.268), b: at(0.008, 0.34), thickness: 0.012, rubber: true }
   returnGuides.push(guide)
@@ -82,7 +85,7 @@ export function paddle(side: number): Point[] {
 }
 
 export function heightOf(wall: Wall) {
-  return wall.rubber || wall.a[1] > 0.45 ? 0.024 : railHeight
+  return wall.height ?? (wall.rubber || wall.a[1] > 0.45 ? 0.024 : railHeight)
 }
 
 export const gate: Wall = {
@@ -106,19 +109,75 @@ export const targets = [
   })),
   ...[0, 1].map((i) => ({ x: -0.138 - i * 0.008, z: 0.004 + i * 0.044, angle: 1.39, drop: false })),
 ]
-export function targetName(i: number) {
-  return targets[i].drop
+const tablePops: Point[] = [
+  [-0.174, -0.345],
+  [-0.095, -0.445],
+  [-0.088, -0.364],
+]
+const tableTargets = [0.076, 0.124, 0.172].map((x, i) => ({
+  x,
+  z: -0.337 + 0.015 * i,
+  angle: -0.24,
+  drop: true,
+}))
+export const popsFor = (layout: Layout) =>
+  layout === 'table' ? tablePops : layout === 'workshop' ? pops : []
+export const popRadiusFor = (layout: Layout) => (layout === 'table' ? 0.025 : popRadius)
+export const targetsFor = (layout: Layout) =>
+  layout === 'table' ? tableTargets : layout === 'workshop' ? targets : []
+export function targetName(i: number, bank = targets) {
+  return bank[i].drop
     ? 'Drop ' + (i + 1)
-    : 'Stand-up ' + (i + 1 - targets.filter((t) => t.drop).length)
+    : 'Stand-up ' + (i + 1 - bank.filter((t) => t.drop).length)
 }
 export const targetWidth = 0.036
 export const targetDepth = 0.01
 export const targetHeight = 0.033
-export type Layout = 'crossover' | 'workshop' | 'devices' | 'returns'
+export type Layout = 'table' | 'crossover' | 'workshop' | 'devices' | 'returns'
+export const hasRoutedRamps = (layout: Layout) => layout === 'table' || layout === 'crossover'
 // Rendering, inspection and collision registration share the same surfaces.
-export const tracks = { crossover, workshop: ramp, returns: bankedRamp, devices: [] }
+export const tracks = {
+  table: sideRamps[0].surfaces,
+  crossover,
+  workshop: ramp,
+  returns: bankedRamp,
+  devices: [],
+}
+export const routesFor = (layout: Layout) =>
+  layout === 'table' ? sideRamps : layout === 'crossover' ? routes : []
+export type RampRoute = ReturnType<typeof routesFor>[number]
 const commonWalls = walls.slice()
-export const wallsFor = (layout: Layout) => (layout === 'workshop' ? walls : commonWalls)
+// The inner ramp walls flank the deck lane. The low cover marks the tunnel.
+export const tunnel = {
+  x: -0.02,
+  mouth: -0.094,
+  start: -0.148,
+  roofEnd: -0.205,
+  end: -0.229,
+  half: 0.057,
+  flare: 0.061,
+  height: 0.033,
+}
+// Catch the right orbit below the ramp outlet. A lateral miss can still
+// reach the outlane around this guide, once it has reached the flippers.
+const rightInlaneDeflector: Wall = {
+  a: [shooterWallX, 0.172],
+  b: [0.178, 0.225],
+  thickness: 0.009,
+  rubber: false,
+  height: 0.022,
+}
+const rightDivider = dividers[1]
+const gameRightDivider: Wall = { ...rightDivider, a: [rightDivider.a[0], 0.245] }
+const gameWalls = [
+  ...commonWalls.map((wall) => (wall === rightDivider ? gameRightDivider : wall)),
+  rightInlaneDeflector,
+]
+const gameDividerTips: Point[] = [dividerTips[0], [dividerTips[1][0], gameRightDivider.a[1]]]
+export const dividerTipsFor = (layout: Layout) =>
+  layout === 'table' ? gameDividerTips : dividerTips
+export const wallsFor = (layout: Layout) =>
+  layout === 'table' ? gameWalls : layout === 'workshop' ? walls : commonWalls
 // Close off the gap behind the target bank with a sloping rubber guide.
 rail([shooterWallX, -0.112], [0.167, -0.075], 0.01, true)
 rail([0.167, -0.075], [0.205, 0.067], 0.01)
@@ -154,11 +213,14 @@ export const spinner = {
 }
 export const scoop = { x: 0.083, back: -0.236, front: -0.156, half: 0.028, depth: 0.032 }
 
-export function labFor(layout: Layout) {
+export function labFor(layout: Exclude<Layout, 'table'>) {
   const mouth = layout === 'returns' ? entry + wireOffset : entry
   const presets: Record<string, [string, number, number, number, number]> = {
-    clean: ['Clean shot', -0.04, 0.255, 0.38, -2],
-    weak: ['Weak shot', -0.04, 0.255, 0.249, -1.31],
+    rightClean: ['Right clean', -0.055, 0.28, -0.84, -3],
+    rightFeed: ['Right feed', 0.147, 0.232, 0, 0.4],
+    rightWeak: ['Right weak', -0.034, 0.236, -0.735, -1.5],
+    clean: ['Left clean', -0.04, 0.255, 0.38, -2],
+    weak: ['Left weak', -0.04, 0.255, 0.249, -1.31],
     under: ['Underpass', center, 0.12, 0, -1.3],
     ramp: ['Ramp', mouth, 0.12, 0, -2.3],
     rollback: ['Rollback', mouth, 0.12, 0, -0.9],
@@ -180,7 +242,18 @@ export function labFor(layout: Layout) {
     feed: ['Inlane', -0.19, 0.165, 0, 0.72],
   }
   const labs = {
-    crossover: ['Crossover 01', 'Ball elevation', 'Ramp returns', 'clean', 'weak', 'under', 'left'],
+    crossover: [
+      'Crossovers',
+      'Ball elevation',
+      'Ramp returns',
+      'clean',
+      'weak',
+      'left',
+      'rightClean',
+      'rightWeak',
+      'rightFeed',
+      'under',
+    ],
     workshop: [
       'Mechanisms',
       'Drop targets',
