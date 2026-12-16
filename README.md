@@ -11,32 +11,24 @@ and release to launch, use **A** and **L** to flip, and press **R** or choose
 drain ends the game. **Crossover**, **Workshop**, **Devices**, and **Returns**
 are separate test layouts.
 
-The mint ramp returns to the left flipper. The blue ramp crosses above its
-approach and feeds the right flipper. A gold, deck-level tunnel opens
-toward the upper bumpers. Three drop targets sit on the right side of the
-upper field. The near bridge, tunnel cover, and shot markers use plain
-materials so the visible geometry is easy to inspect.
+The mint and blue ramps curve around the sides and feed their own inlanes.
+The gold lane runs straight up the middle at deck level. The two elevated
+tracks have about 34% less projected deck area than the first whole-table
+draft. They leave the middle open in the fixed desktop view. The tunnel
+cover widened from 52 mm to 114 mm.
 
-### First playtest
+### Layout playtest
 
-Three scripted input games each started at the plunger and ended after three
-drains. The driver chose flips using the approaching ball's position and
-speed, with an eleven-flip limit per ball. No shot presets or ball placements
-were used. The runs are checks on the routes and game flow. Human timing
-and preferences still need playtesting.
-
-| Observation | What the games showed |
+| Shot | How it plays |
 | --- | --- |
-| Left ramp | The mint mouth reads clearly under the near bridge. The left return repeatedly set up another shot. |
-| Right ramp | The blue mouth reads clearly. The return allows a deliberate flip, but a repeat ramp shot takes more precise timing. |
-| Center tunnel | The gold marks distinguish it from the elevated routes. Two passes reached the upper field. The mouth is harder to see under the near bridge, and the games reached it less often. |
-| Upper field | The bumper cluster redirects the ball across the target bank. All three bumpers and all three drop targets registered hits across the runs. |
-| Drains | The lower right guide redirects soft outside feeds into play. The left orbit can still send a launch straight down the left outlane. Two of 41 sampled launch strengths did this, with no stalls in that sweep. |
+| Center tunnel | Aim through the gold chevrons from either flipper. The lane has a continuous direct-shot window of 75 ms from each tested inlane feed. The first layout had no direct clears in scans from those feeds. |
+| Side ramps | The further-out diagonal shots from the opposite flippers reach the smaller ramp mouths. Each ramp returns to its own inlane. The ramp shots still take more precise timing than the center. |
+| Launches | The revised table cleared all 41 sampled launches without a stall. Two still went directly down the left outlane before reaching a flipper. |
 
-A controlled timing scan on this table gave about **1.11 s** after the left
-exit and **0.90 s** after the right exit before a repeat shot becomes
-available. The longest repeat windows were about **63 ms** and **38 ms**
-respectively. The scan complements the full games.
+Three scripted full games at 1× recorded 30 tunnel clears, up from 2 in the
+prior draft with the same launches and flipper policy. They also logged 15
+side-ramp returns. The direct timing checks use physical flipper presses
+from repeatable inlane feeds, with redirects excluded.
 
 ## Physics workshop
 

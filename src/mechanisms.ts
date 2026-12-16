@@ -1,4 +1,4 @@
-import { lowerLimit, crossesSpan, routes, type CrossoverRoute } from './crossover.ts'
+import { lowerLimit, crossesSpan } from './crossover.ts'
 import R from '@dimforge/rapier3d-compat'
 import {
   type Layout,
@@ -6,7 +6,9 @@ import {
   popsFor,
   popRadiusFor,
   targetsFor,
-  hasCrossovers,
+  hasRoutedRamps,
+  routesFor,
+  type RampRoute,
   tunnel,
   targetName,
   targetWidth,
@@ -51,7 +53,8 @@ export class Mechanisms {
   private stage = 0
   private tunnelEntered = false
   private readonly targets: ReturnType<typeof targetsFor>
-  private route?: CrossoverRoute
+  private route?: RampRoute
+  private readonly rampRoutes: ReturnType<typeof routesFor>
   private tick = 0
   private last = new Map<string, number>()
   recent = '—'
@@ -65,6 +68,7 @@ export class Mechanisms {
   ) {
     this.layout = layout
     this.targets = targetsFor(layout)
+    this.rampRoutes = routesFor(layout)
     this.gate = new Rotor(world, true)
     if (layout === 'returns') {
       for (const { x, y, z, angle, length } of wireSegments()) {
@@ -83,7 +87,7 @@ export class Mechanisms {
     }
     // Smooth the deck seams only. The side walls and cover need double-sided
     // contacts for both shots on the track and shots approaching from outside.
-    const surfaces = hasCrossovers(layout) ? routes[0].surfaces : tracks[layout]
+    const surfaces = tracks[layout]
     for (const [i, s] of surfaces.entries()) {
       world.createCollider(
         R.ColliderDesc.trimesh(
@@ -242,7 +246,7 @@ export class Mechanisms {
         this.tunnelEntered &&
         p.z > tunnel.end &&
         q.z <= tunnel.end &&
-        Math.abs(q.x - tunnel.x) < 0.04 &&
+        Math.abs(q.x - tunnel.x) < tunnel.flare &&
         q.y < 0.021
       ) {
         this.record('Tunnel clear', events)
@@ -250,8 +254,8 @@ export class Mechanisms {
       }
       if (q.z >= tunnel.start) this.tunnelEntered = false
     }
-    if (hasCrossovers(this.layout)) {
-      for (const route of routes) {
+    if (hasRoutedRamps(this.layout)) {
+      for (const route of this.rampRoutes) {
         if (
           !this.route &&
           p.z >= route.start &&
@@ -261,7 +265,18 @@ export class Mechanisms {
           this.route = route
           this.stage = 1
         }
-        if (crossesSpan(route.bridge, q.x, q.z) && !crossesSpan(route.bridge, p.x, p.z)) {
+        if ('crestZ' in route) {
+          if (
+            this.route === route &&
+            this.stage === 1 &&
+            p.z >= route.crestZ &&
+            q.z < route.crestZ &&
+            q.y > lowerLimit
+          ) {
+            this.stage = 2
+            this.record(route.over, events)
+          }
+        } else if (crossesSpan(route.bridge, q.x, q.z) && !crossesSpan(route.bridge, p.x, p.z)) {
           if (this.layout === 'crossover' && !this.route && q.y < lowerLimit)
             this.record(route.under, events)
           else if (this.route === route && this.stage === 1 && q.y >= lowerLimit) {
@@ -292,7 +307,10 @@ export class Mechanisms {
         this.route = undefined
         this.stage = 0
       }
-      if (route && q.z > route.start + 0.05) {
+      const pastRamp =
+        route &&
+        q.z > ('crestZ' in route && this.stage === 2 ? route.end + 0.03 : route.start + 0.05)
+      if (pastRamp) {
         this.route = undefined
         this.stage = 0
       }
@@ -341,7 +359,7 @@ export class Mechanisms {
       travel: [...this.travel],
       lit: [...this.last].filter(([, tick]) => this.tick - tick < 45).map(([name]) => name),
       recent: this.recent,
-      rightRamp: this.route === routes[1],
+      rightRamp: this.route !== undefined && this.route === this.rampRoutes[1],
       loops: this.loops,
     }
   }

@@ -1,4 +1,5 @@
-import { nearBase, routes, type CrossoverRoute } from './crossover.ts'
+import { nearBase } from './crossover.ts'
+import { nearSideRamp } from './side-ramps.ts'
 import { underTrack, nearRamp, wireOffset } from './ramp.ts'
 import { tiles, insideWell } from './devices.ts'
 import { Mechanisms } from './mechanisms.ts'
@@ -6,7 +7,9 @@ import R from '@dimforge/rapier3d-compat'
 import {
   placementBounds,
   returnGuides,
-  hasCrossovers,
+  hasRoutedRamps,
+  routesFor,
+  type RampRoute,
   tunnel,
   dividerTipsFor,
   tipRadius,
@@ -55,7 +58,7 @@ export class Machine {
   returning = 0
   drains = 0
   private magnetUntil = 0
-  private magnetRoute?: CrossoverRoute
+  private magnetRoute?: RampRoute
   ticks = 0
   impact = 0
   private previousSpeed = zero
@@ -79,8 +82,8 @@ export class Machine {
     w.createCollider(R.ColliderDesc.cuboid(0.28, 0.005, 0.55).setTranslation(0, glass + 0.005, 0))
     // Register the nearer bridge before the cabinet. This order keeps the
     // shared solver's left-route delivery within its existing timing limits.
-    if (hasCrossovers(layout)) {
-      for (const [i, { vertices, indices }] of routes[1].surfaces.entries()) {
+    if (hasRoutedRamps(layout)) {
+      for (const [i, { vertices, indices }] of routesFor(layout)[1].surfaces.entries()) {
         w.createCollider(
           R.ColliderDesc.trimesh(
             vertices,
@@ -113,7 +116,7 @@ export class Machine {
       wallMap.set(wall, c)
       // A damped guide absorbs the faster downhill feed before the bat.
       // A live rubber here bounces the ball across to the opposite flipper.
-      if (hasCrossovers(layout) && returnGuides.includes(wall)) c.setRestitution(0.25)
+      if (hasRoutedRamps(layout) && returnGuides.includes(wall)) c.setRestitution(0.25)
       else if (wall.rubber) this.rubbers.push(c)
     }
     for (const [x, z] of dividerTipsFor(layout)) {
@@ -213,8 +216,8 @@ export class Machine {
     if (
       this.layout === 'devices'
         ? insideWell(x, z, radius)
-        : hasCrossovers(this.layout)
-          ? nearBase(x, z)
+        : hasRoutedRamps(this.layout)
+          ? (this.layout === 'table' ? nearSideRamp : nearBase)(x, z)
           : underTrack(x - (this.layout === 'returns' ? wireOffset : 0), z)
     )
       return false
@@ -278,7 +281,7 @@ export class Machine {
     })
     if (this.returning) return events
     const p = this.ball.translation()
-    if (hasCrossovers(this.layout)) this.updateBrake(p, events)
+    if (hasRoutedRamps(this.layout)) this.updateBrake(p, events)
     const v = this.ball.linvel()
     this.settle(p, v)
     this.impact = Math.hypot(v.x - this.previousSpeed.x, v.z - this.previousSpeed.z)
@@ -295,7 +298,7 @@ export class Machine {
   // left bat at about the speed of an inlane feed.
   private updateBrake(b: R.Vector, events: string[]) {
     let damping: number | undefined
-    for (const route of routes) {
+    for (const route of routesFor(this.layout)) {
       const { brake, feed, end } = route
       if (events.includes(route.returned)) {
         this.magnetUntil = this.ticks + brake.pulse
@@ -322,8 +325,8 @@ export class Machine {
     if (
       this.layout === 'devices'
         ? insideWell(p.x, p.z, radius)
-        : hasCrossovers(this.layout)
-          ? nearBase(p.x, p.z, radius)
+        : hasRoutedRamps(this.layout)
+          ? (this.layout === 'table' ? nearSideRamp : nearBase)(p.x, p.z, radius)
           : nearRamp(this.layout, p.x, p.z, radius)
     )
       return

@@ -1,4 +1,5 @@
 import { routes, nearBase, lowerLimit } from './crossover.ts'
+import { nearSideRamp } from './side-ramps.ts'
 import * as T from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
@@ -11,9 +12,9 @@ import {
   slings,
   lowerCover,
   targetsFor,
-  hasCrossovers,
+  hasRoutedRamps,
+  routesFor,
   tunnel,
-  isTunnelWall,
   targetName,
   targetWidth,
   targetHeight,
@@ -243,14 +244,16 @@ function hardware(table: T.Group, body: T.Group, overlay: T.Group, layout: Layou
     opacity: 0.12,
     depthWrite: false,
   })
-  const crossing = hasCrossovers(layout)
-  const trackGroups = crossing ? routes.map((route) => route.surfaces) : [tracks[layout]]
+  const rampRoutes = routesFor(layout)
+  const trackGroups = rampRoutes.length
+    ? rampRoutes.map((route) => route.surfaces)
+    : [tracks[layout]]
   const rightLight = ink(0x83b6ff)
   const rightDeck = metal(0x38618d, 0.5, 0.32)
   rightDeck.side = T.DoubleSide
   trackGroups.forEach((surfaces, routeIndex) =>
     surfaces.forEach(({ vertices, indices }, i) => {
-      const route = routes[routeIndex]
+      const route = rampRoutes[routeIndex]
       const marker = routeIndex === 1 ? rightLight : light
       const deck = routeIndex === 1 ? rightDeck : track
       const g = new T.BufferGeometry()
@@ -266,7 +269,7 @@ function hardware(table: T.Group, body: T.Group, overlay: T.Group, layout: Layou
         mesh(body, g, skirt)
         return
       }
-      if (crossing && i === 0) {
+      if (route && 'bridge' in route && i === 0) {
         // See the lower lane through just the suspended part of the deck.
         const span = deck.clone()
         Object.assign(span, {
@@ -285,7 +288,7 @@ function hardware(table: T.Group, body: T.Group, overlay: T.Group, layout: Layou
           const b = new T.Vector3().fromArray(vertices, j + 6)
           mesh(table, new T.TubeGeometry(new T.LineCurve3(a, b), 1, 0.0014, 6), marker)
         }
-      } else mesh(body, g, crossing ? guard : i ? skirt : track)
+      } else mesh(body, g, i ? (route ? guard : skirt) : deck)
       if (i) {
         const path: T.Vector3[] = []
         for (let j = 3; j < vertices.length; j += 6)
@@ -296,7 +299,7 @@ function hardware(table: T.Group, body: T.Group, overlay: T.Group, layout: Layou
         mesh(table, new T.TubeGeometry(new T.CatmullRomCurve3(path), 128, 0.00125, 6), marker)
       } else {
         // Direction markers follow the actual slope of the deck.
-        for (const j of crossing
+        for (const j of route
           ? [3, 7, 11, ...route.descentMarkers]
           : layout === 'returns'
             ? [3, 7, 11]
@@ -399,9 +402,9 @@ function hardware(table: T.Group, body: T.Group, overlay: T.Group, layout: Layou
     return { plate, debug, indicator, name }
   })
   // Replay uses the recorded return lane and pulse state.
-  const brakeLamps = routes.map(({ feed, end }) => {
+  const brakeLamps = rampRoutes.map(({ feed, end }) => {
     const lamp = ink(0x354b5c)
-    if (hasCrossovers(layout))
+    if (hasRoutedRamps(layout))
       for (const side of [-1, 1])
         for (let i = 0; i < 3; i++)
           box(
@@ -459,19 +462,42 @@ export function workshop(canvas: HTMLCanvasElement, layout: Layout) {
     const cover = new T.MeshBasicMaterial({
       color: 0xffbd57,
       transparent: true,
-      opacity: 0.14,
+      opacity: 0.2,
       depthWrite: false,
     })
     box(body, cover, tunnel.x, tunnel.height, z, tunnel.half * 2, 0.002, length)
     const marker = ink(0xffc578)
+    for (const side of [-1, 1]) {
+      box(
+        body,
+        marker,
+        tunnel.x + side * tunnel.half,
+        tunnel.height + 0.001,
+        z,
+        0.003,
+        0.001,
+        length,
+      )
+      box(
+        table,
+        marker,
+        tunnel.x + side * tunnel.flare,
+        0.0008,
+        (tunnel.mouth + tunnel.end) / 2,
+        0.0025,
+        0.001,
+        tunnel.mouth - tunnel.end,
+      )
+    }
+    box(body, marker, tunnel.x, tunnel.height + 0.001, tunnel.start, tunnel.half * 2, 0.001, 0.003)
     for (const z of [0.095, 0.058, tunnel.mouth + 0.017]) {
       for (const side of [-1, 1]) {
         box(table, marker, tunnel.x + side * 0.009, 0.0008, z, 0.022, 0.001, 0.004).rotation.y =
           -side * 0.53
       }
     }
-    for (const route of routes) {
-      const cue = route === routes[0] ? light : ink(0x83b6ff)
+    for (const [side, route] of routesFor(layout).entries()) {
+      const cue = side === 0 ? light : ink(0x83b6ff)
       box(table, cue, route.mouth, 0.001, route.start, route.mouthHalf * 2, 0.0015, 0.003)
     }
   }
@@ -500,7 +526,6 @@ export function workshop(canvas: HTMLCanvasElement, layout: Layout) {
     box(table, orange, side * 0.289, 0.013, 0.334, 0.009, 0.026, 0.048, 0.004)
   }
   for (const z of [-0.543, 0.54]) box(table, casing, 0, 0.023, z, 0.57, 0.06, 0.024, 0.004)
-  const tunnelRail = ink(0xffc578)
   for (const wall of wallsFor(layout)) {
     const p = wallPose(wall)
     const { x, z, angle, length } = p
@@ -520,16 +545,7 @@ export function workshop(canvas: HTMLCanvasElement, layout: Layout) {
       w * 0.64,
     ).rotation.y = angle
     if (!wall.rubber && z < 0.25)
-      box(
-        table,
-        isTunnelWall(wall) ? tunnelRail : light,
-        x,
-        h + 0.002,
-        z,
-        length + 0.0002,
-        0.001,
-        w * (isTunnelWall(wall) ? 0.58 : 0.29),
-      ).rotation.y = angle
+      box(table, light, x, h + 0.002, z, length + 0.0002, 0.001, w * 0.29).rotation.y = angle
     wire(overlay, new T.BoxGeometry(length + 0.0002, h, w).rotateY(angle), x, h / 2, z)
   }
   for (const [x, z] of dividerTipsFor(layout)) {
@@ -724,7 +740,7 @@ export function workshop(canvas: HTMLCanvasElement, layout: Layout) {
     ball.visible = shadow.visible = ballWire.visible = !frame.returning
     ball.position.copy(frame.position)
     halo.visible = false
-    if (hasCrossovers(layout) && ball.visible) {
+    if (hasRoutedRamps(layout) && ball.visible) {
       const { x, y, z } = frame.position
       // Leave the lower cue visible through the perspective overlap of both rails.
       const inTunnel =
@@ -736,14 +752,18 @@ export function workshop(canvas: HTMLCanvasElement, layout: Layout) {
         z <= tunnel.mouth
       const below =
         inTunnel ||
-        (y < lowerLimit &&
+        (layout === 'crossover' &&
+          y < lowerLimit &&
           routes.some(
             ({ bridge }, i) =>
               x > bridge.left &&
               x < bridge.right &&
               Math.abs(z - bridge.z) < (i ? bridge.half : 0.13),
           ))
-      halo.visible = below || y > lowerLimit || (y > radius + 0.001 && nearBase(x, z))
+      halo.visible =
+        below ||
+        y > lowerLimit ||
+        (y > radius + 0.001 && (layout === 'table' ? nearSideRamp : nearBase)(x, z))
       const cue = below ? lower : frame.rightRamp ? rightRamp : light
       halo.material = cue
       halo.position.set(x, y, z)

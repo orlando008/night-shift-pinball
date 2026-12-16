@@ -1,4 +1,5 @@
-import { center, crossover } from './crossover.ts'
+import { sideRamps } from './side-ramps.ts'
+import { center, crossover, routes } from './crossover.ts'
 import { entry, exit, wireOffset, ramp, bankedRamp } from './ramp.ts'
 
 // Metres in the playfield frame. +Z points downhill, +Y points toward the glass.
@@ -133,53 +134,29 @@ export const targetWidth = 0.036
 export const targetDepth = 0.01
 export const targetHeight = 0.033
 export type Layout = 'table' | 'crossover' | 'workshop' | 'devices' | 'returns'
-export const hasCrossovers = (layout: Layout) => layout === 'table' || layout === 'crossover'
+export const hasRoutedRamps = (layout: Layout) => layout === 'table' || layout === 'crossover'
 // Rendering, inspection and collision registration share the same surfaces.
 export const tracks = {
-  table: crossover,
+  table: sideRamps[0].surfaces,
   crossover,
   workshop: ramp,
   returns: bankedRamp,
   devices: [],
 }
+export const routesFor = (layout: Layout) =>
+  layout === 'table' ? sideRamps : layout === 'crossover' ? routes : []
+export type RampRoute = ReturnType<typeof routesFor>[number]
 const commonWalls = walls.slice()
-// The deck entrance flares out toward the bats. The roof fits below the far span.
+// The inner ramp walls flank the deck lane. The low cover marks the tunnel.
 export const tunnel = {
-  x: center,
-  mouth: -0.084,
-  start: -0.135,
-  roofEnd: -0.199,
-  end: -0.238,
-  half: 0.026,
-  flare: 0.037,
+  x: -0.02,
+  mouth: -0.094,
+  start: -0.148,
+  roofEnd: -0.205,
+  end: -0.229,
+  half: 0.057,
+  flare: 0.061,
   height: 0.033,
-}
-const tunnelWalls: Wall[] = [-1, 1].flatMap((side) => {
-  const at = (z: number, half: number): Point => [tunnel.x + side * half, z]
-  const wall = (a: Point, b: Point, height = tunnel.height): Wall => ({
-    a,
-    b,
-    thickness: 0.005,
-    rubber: false,
-    height,
-  })
-  const lip = at(tunnel.start, tunnel.half)
-  const roofEdge = at(tunnel.roofEnd, tunnel.half)
-  const edge = at(-0.217, 0.031)
-  return [
-    wall(at(tunnel.mouth, tunnel.flare), lip),
-    wall(lip, roofEdge),
-    wall(roofEdge, edge, 0.022),
-    wall(edge, at(tunnel.end, 0.04), 0.011),
-  ]
-})
-// Redirect a soft orbit return before it can bypass the right flipper.
-const rightOrbitGuide: Wall = {
-  a: [shooterWallX, -0.109],
-  b: [0.176, -0.053],
-  thickness: 0.008,
-  rubber: false,
-  height: 0.023,
 }
 // Catch the right orbit below the ramp outlet. A lateral miss can still
 // reach the outlane around this guide, once it has reached the flippers.
@@ -194,11 +171,8 @@ const rightDivider = dividers[1]
 const gameRightDivider: Wall = { ...rightDivider, a: [rightDivider.a[0], 0.245] }
 const gameWalls = [
   ...commonWalls.map((wall) => (wall === rightDivider ? gameRightDivider : wall)),
-  ...tunnelWalls,
-  rightOrbitGuide,
   rightInlaneDeflector,
 ]
-export const isTunnelWall = (wall: Wall) => tunnelWalls.includes(wall)
 const gameDividerTips: Point[] = [dividerTips[0], [dividerTips[1][0], gameRightDivider.a[1]]]
 export const dividerTipsFor = (layout: Layout) =>
   layout === 'table' ? gameDividerTips : dividerTips
