@@ -157,8 +157,11 @@ export const scoop = { x: 0.083, back: -0.236, front: -0.156, half: 0.028, depth
 export function labFor(layout: Layout) {
   const mouth = layout === 'returns' ? entry + wireOffset : entry
   const presets: Record<string, [string, number, number, number, number]> = {
-    clean: ['Clean shot', -0.04, 0.255, 0.38, -2],
-    weak: ['Weak shot', -0.04, 0.255, 0.249, -1.31],
+    rightClean: ['Right clean', -0.055, 0.28, -0.84, -3],
+    rightFeed: ['Right feed', 0.147, 0.232, 0, 0.4],
+    rightWeak: ['Right weak', -0.034, 0.236, -0.735, -1.5],
+    clean: ['Left clean', -0.04, 0.255, 0.38, -2],
+    weak: ['Left weak', -0.04, 0.255, 0.249, -1.31],
     under: ['Underpass', center, 0.12, 0, -1.3],
     ramp: ['Ramp', mouth, 0.12, 0, -2.3],
     rollback: ['Rollback', mouth, 0.12, 0, -0.9],
@@ -180,7 +183,18 @@ export function labFor(layout: Layout) {
     feed: ['Inlane', -0.19, 0.165, 0, 0.72],
   }
   const labs = {
-    crossover: ['Crossover 01', 'Ball elevation', 'Ramp returns', 'clean', 'weak', 'under', 'left'],
+    crossover: [
+      'Crossovers',
+      'Ball elevation',
+      'Ramp returns',
+      'clean',
+      'weak',
+      'left',
+      'rightClean',
+      'rightWeak',
+      'rightFeed',
+      'under',
+    ],
     workshop: [
       'Mechanisms',
       'Drop targets',

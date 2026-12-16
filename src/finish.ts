@@ -1,4 +1,4 @@
-import { mouth, mouthHalf, start, center, bridge } from './crossover.ts'
+import { routes, center, bridge } from './crossover.ts'
 import * as T from 'three'
 import { wallsFor, type Layout, arch, laneArrows, type Point } from './table.ts'
 
@@ -190,7 +190,7 @@ export function deck(layout: Layout) {
     c.fillStyle = '#688694'
     c.font = '18px monospace'
     c.fillText(
-      layout === 'crossover' ? 'C R O S S O V E R   /   0 1' : 'M E C H A N I S M S   /   0 2',
+      layout === 'crossover' ? 'C R O S S O V E R S' : 'M E C H A N I S M S   /   0 2',
       0,
       -800,
     )
@@ -198,7 +198,7 @@ export function deck(layout: Layout) {
       const x = center * 2000
       c.font = 'bold 29px monospace'
       c.fillStyle = '#ffb35f'
-      c.fillText('UNDER', x, -145)
+      c.fillText('UNDER', x, -178)
       for (const side of [-1, 1]) {
         const edge = x + side * 59
         c.setLineDash([16, 14])
@@ -223,16 +223,25 @@ export function deck(layout: Layout) {
           8,
         )
       }
-      c.fillStyle = '#71ffdf'
-      c.fillText('RAMP', mouth * 2000, start * 2000 + 56)
-      line(
-        [
-          [(mouth - mouthHalf) * 2000, start * 2000],
-          [(mouth + mouthHalf) * 2000, start * 2000],
-        ],
-        '#71ffdf',
-        6,
-      )
+      for (const [{ mouth, mouthHalf, start }, i] of routes.map(
+        (route, i) => [route, i] as const,
+      )) {
+        const color = i === 0 ? '#71ffdf' : '#83b6ff'
+        c.fillStyle = color
+        c.fillText(
+          i === 0 ? 'A  RAMP' : 'L  RAMP',
+          (mouth + (i === 1 ? 0.026 : 0)) * 2000,
+          start * 2000 + 48,
+        )
+        line(
+          [
+            [(mouth - mouthHalf) * 2000, start * 2000],
+            [(mouth + mouthHalf) * 2000, start * 2000],
+          ],
+          color,
+          6,
+        )
+      }
     }
     for (const { x, outer } of laneArrows) {
       for (let i = 0; i < 3; i++) {

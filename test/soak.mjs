@@ -55,7 +55,15 @@ for (const layout of ['workshop', 'devices', 'returns', 'crossover']) {
         : layout === 'devices'
           ? ['Spinner', 'Post 1', 'Scoop', 'Eject']
           : layout === 'crossover'
-            ? ['Overpass', 'Underpass', 'Rollback', 'Ramp return']
+            ? [
+                'Overpass',
+                'Underpass',
+                'Rollback',
+                'Ramp return',
+                'Right rollback',
+                'Right overpass',
+                'Right ramp return',
+              ]
             : ['Ramp return']
     for (const id of [...expected, 'Gate', 'Right sling', 'Left sling'])
       assert.ok(hits.has(id), layout + ' missed ' + id)

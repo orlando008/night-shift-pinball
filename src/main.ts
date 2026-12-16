@@ -317,7 +317,7 @@ async function start() {
           const events = sim.step()
           for (const event of events)
             sound(
-              event === 'Ramp return'
+              event.toLowerCase().endsWith('ramp return')
                 ? 1550
                 : event.startsWith('Pop')
                   ? 880
