@@ -1,4 +1,4 @@
-import { bridge, feed, end, nearBase, spanOffset, lowerLimit } from './crossover.ts'
+import { routes, nearBase, lowerLimit } from './crossover.ts'
 import * as T from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
@@ -241,71 +241,85 @@ function hardware(table: T.Group, body: T.Group, overlay: T.Group, layout: Layou
     depthWrite: false,
   })
   const crossing = layout === 'crossover'
-  tracks[layout].forEach(({ vertices, indices }, i) => {
-    const g = new T.BufferGeometry()
-    g.setAttribute('position', new T.BufferAttribute(vertices, 3))
-    g.setIndex(new T.BufferAttribute(indices, 1))
-    g.computeVertexNormals()
-    wire(overlay, g)
-    if (i === 3) {
-      mesh(body, g, guard)
-      return
-    }
-    if (i > 3) {
-      mesh(body, g, skirt)
-      return
-    }
-    if (crossing && i === 0) {
-      // See the lower lane through just the suspended part of the deck.
-      const span = track.clone()
-      Object.assign(span, { transparent: true, opacity: 0.6, depthWrite: false })
-      const offset = spanOffset
-      g.addGroup(0, offset, 0)
-      g.addGroup(offset, 6, 1)
-      g.addGroup(offset + 6, indices.length - offset - 6, 0)
-      body.add(new T.Mesh(g, [track, span]))
-      // Outline the edges at the actual deck height, below the keeper rails.
-      for (const j of [offset, offset + 3]) {
-        const a = new T.Vector3().fromArray(vertices, j)
-        const b = new T.Vector3().fromArray(vertices, j + 6)
-        mesh(table, new T.TubeGeometry(new T.LineCurve3(a, b), 1, 0.0014, 6), light)
+  const trackGroups = crossing ? routes.map((route) => route.surfaces) : [tracks[layout]]
+  const rightLight = ink(0x83b6ff)
+  const rightDeck = metal(0x38618d, 0.5, 0.32)
+  rightDeck.side = T.DoubleSide
+  trackGroups.forEach((surfaces, routeIndex) =>
+    surfaces.forEach(({ vertices, indices }, i) => {
+      const route = routes[routeIndex]
+      const marker = routeIndex === 1 ? rightLight : light
+      const deck = routeIndex === 1 ? rightDeck : track
+      const g = new T.BufferGeometry()
+      g.setAttribute('position', new T.BufferAttribute(vertices, 3))
+      g.setIndex(new T.BufferAttribute(indices, 1))
+      g.computeVertexNormals()
+      wire(overlay, g)
+      if (i === 3) {
+        mesh(body, g, guard)
+        return
       }
-    } else mesh(body, g, crossing ? guard : i ? skirt : track)
-    if (i) {
-      const path: T.Vector3[] = []
-      for (let j = 3; j < vertices.length; j += 6) path.push(new T.Vector3().fromArray(vertices, j))
-      const curve = new T.CatmullRomCurve3(path)
-      mesh(table, new T.TubeGeometry(curve, 128, 0.0025, 8), chrome)
-      path.forEach((p) => (p.y += 0.0023))
-      mesh(table, new T.TubeGeometry(new T.CatmullRomCurve3(path), 128, 0.00125, 6), light)
-    } else {
-      // Direction markers follow the actual slope of the deck.
-      for (const j of crossing
-        ? [3, 7, 11, 109, 113, 117]
-        : layout === 'returns'
-          ? [3, 7, 11]
-          : [3, 7, 11, 93, 97, 101]) {
-        const at = (n: number) =>
-          new T.Vector3()
-            .fromArray(vertices, n * 6)
-            .lerp(new T.Vector3().fromArray(vertices, n * 6 + 3), 0.5)
-        const center = at(j)
-        const direction = at(j + 1).sub(at(j - 1))
-        const pitch = Math.atan2(direction.y, Math.abs(direction.z))
-        const root = new T.Group()
-        root.position.copy(center)
-        root.rotation.order = 'YXZ'
-        root.rotation.y = direction.z < 0 ? 0 : Math.PI
-        root.rotation.x = pitch
-        // Turn the arrows in the plane of the incline to follow the approach.
-        if (direction.x)
-          root.rotateY(-Math.atan2(direction.x, Math.hypot(direction.y, direction.z)))
-        body.add(root)
-        for (const side of [-1, 1])
-          box(root, light, 0.007 * side, 0.001, 0, 0.018, 0.001, 0.004).rotation.y = -side * 0.51
+      if (i > 3) {
+        mesh(body, g, skirt)
+        return
       }
-    }
-  })
+      if (crossing && i === 0) {
+        // See the lower lane through just the suspended part of the deck.
+        const span = deck.clone()
+        Object.assign(span, {
+          transparent: true,
+          opacity: routeIndex === 1 ? 0.43 : 0.6,
+          depthWrite: false,
+        })
+        const offset = route.spanOffset
+        g.addGroup(0, offset, 0)
+        g.addGroup(offset, 6, 1)
+        g.addGroup(offset + 6, indices.length - offset - 6, 0)
+        body.add(new T.Mesh(g, [deck, span]))
+        // Outline the edges at the actual deck height, below the keeper rails.
+        for (const j of [offset, offset + 3]) {
+          const a = new T.Vector3().fromArray(vertices, j)
+          const b = new T.Vector3().fromArray(vertices, j + 6)
+          mesh(table, new T.TubeGeometry(new T.LineCurve3(a, b), 1, 0.0014, 6), marker)
+        }
+      } else mesh(body, g, crossing ? guard : i ? skirt : track)
+      if (i) {
+        const path: T.Vector3[] = []
+        for (let j = 3; j < vertices.length; j += 6)
+          path.push(new T.Vector3().fromArray(vertices, j))
+        const curve = new T.CatmullRomCurve3(path)
+        mesh(table, new T.TubeGeometry(curve, 128, 0.0025, 8), chrome)
+        path.forEach((p) => (p.y += 0.0023))
+        mesh(table, new T.TubeGeometry(new T.CatmullRomCurve3(path), 128, 0.00125, 6), marker)
+      } else {
+        // Direction markers follow the actual slope of the deck.
+        for (const j of crossing
+          ? [3, 7, 11, ...route.descentMarkers]
+          : layout === 'returns'
+            ? [3, 7, 11]
+            : [3, 7, 11, 93, 97, 101]) {
+          const at = (n: number) =>
+            new T.Vector3()
+              .fromArray(vertices, n * 6)
+              .lerp(new T.Vector3().fromArray(vertices, n * 6 + 3), 0.5)
+          const center = at(j)
+          const direction = at(j + 1).sub(at(j - 1))
+          const pitch = Math.atan2(direction.y, Math.abs(direction.z))
+          const root = new T.Group()
+          root.position.copy(center)
+          root.rotation.order = 'YXZ'
+          root.rotation.y = direction.z < 0 ? 0 : Math.PI
+          root.rotation.x = pitch
+          // Turn the arrows in the plane of the incline to follow the approach.
+          if (direction.x)
+            root.rotateY(-Math.atan2(direction.x, Math.hypot(direction.y, direction.z)))
+          body.add(root)
+          for (const side of [-1, 1])
+            box(root, marker, 0.007 * side, 0.001, 0, 0.018, 0.001, 0.004).rotation.y = -side * 0.51
+        }
+      }
+    }),
+  )
   if (layout === 'workshop')
     pops.forEach(([x, z], i) => {
       wire(overlay, new T.CylinderGeometry(popRadius, popRadius, 0.036, 32), x, 0.018, z)
@@ -380,17 +394,27 @@ function hardware(table: T.Group, body: T.Group, overlay: T.Group, layout: Layou
     indicator.rotation.y = angle
     return { plate, debug, indicator, name }
   })
-  // Flush inserts either side of the return show the 300 ms pulse, including replay.
-  const brakeLamp = ink(0x354b5c)
-  if (layout === 'crossover') {
-    for (const side of [-1, 1]) {
-      for (let i = 0; i < 3; i++) {
-        box(table, brakeLamp, feed + side * 0.022, 0.0003, end + 0.027 + i * 0.022, 0.005, 0.0004, 0.016)
-      }
-    }
-  }
+  // Replay uses the recorded return lane and pulse state.
+  const brakeLamps = routes.map(({ feed, end }) => {
+    const lamp = ink(0x354b5c)
+    if (layout === 'crossover')
+      for (const side of [-1, 1])
+        for (let i = 0; i < 3; i++)
+          box(
+            table,
+            lamp,
+            feed + side * 0.022,
+            0.0003,
+            end + 0.027 + i * 0.022,
+            0.005,
+            0.0004,
+            0.016,
+          )
+    return { lamp, feed }
+  })
   return (f: Frame) => {
-    brakeLamp.color.setHex(f.magnetActive ? 0xfff9c0 : 0x354b5c)
+    for (const { lamp, feed } of brakeLamps)
+      lamp.color.setHex(f.magnetActive && f.magnetFeed === feed ? 0xfff9c0 : 0x354b5c)
     arm.rotation.x = gateWire.rotation.x = f.gateAngle
     vane.rotation.x = vaneWire.rotation.x = f.spinnerAngle
     platform.position.y = liftWire.position.y = f.lift
@@ -577,6 +601,7 @@ export function workshop(canvas: HTMLCanvasElement, layout: Layout) {
   const ball = mesh(scene, new T.SphereGeometry(radius, 48, 32), metal(0xf3f6ff, 0.83, 0.09))
   const halo = mesh(scene, new T.RingGeometry(0.016, 0.019, 40).rotateX(-Math.PI / 2), light)
   const lower = ink(0xffb35f)
+  const rightRamp = ink(0x83b6ff)
   const ballWire = new T.Group()
   wire(ballWire, new T.SphereGeometry(radius, 12, 8))
   overlay.add(ballWire)
@@ -664,11 +689,18 @@ export function workshop(canvas: HTMLCanvasElement, layout: Layout) {
       const { x, y, z } = frame.position
       // Leave the lower cue visible through the perspective overlap of both rails.
       const below =
-        x > bridge.left && x < bridge.right && Math.abs(z - bridge.z) < 0.13 && y < lowerLimit
+        y < lowerLimit &&
+        routes.some(
+          ({ bridge }, i) =>
+            x > bridge.left &&
+            x < bridge.right &&
+            Math.abs(z - bridge.z) < (i ? bridge.half : 0.13),
+        )
       halo.visible = below || y > lowerLimit || (y > radius + 0.001 && nearBase(x, z))
-      halo.material = below ? lower : light
+      const cue = below ? lower : frame.rightRamp ? rightRamp : light
+      halo.material = cue
       halo.position.set(x, y, z)
-      trail.material.color.copy(below ? lower.color : light.color)
+      trail.material.color.copy(cue.color)
     }
     shadow.visible = ball.visible && ball.position.y >= radius - 0.002
     ball.quaternion.copy(frame.rotation)

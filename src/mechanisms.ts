@@ -1,4 +1,4 @@
-import { lowerLimit, inSpan, mouthHalf, mouth, start, feed, end } from './crossover.ts'
+import { lowerLimit, crossesSpan, routes, type CrossoverRoute } from './crossover.ts'
 import R from '@dimforge/rapier3d-compat'
 import {
   type Layout,
@@ -47,6 +47,7 @@ export class Mechanisms {
   private bank: R.Collider[] = []
   private resetBank = 0
   private stage = 0
+  private route?: CrossoverRoute
   private tick = 0
   private last = new Map<string, number>()
   recent = '—'
@@ -77,7 +78,8 @@ export class Mechanisms {
     }
     // Smooth the deck seams only. The side walls and cover need double-sided
     // contacts for both shots on the track and shots approaching from outside.
-    for (const [i, s] of tracks[layout].entries()) {
+    const surfaces = layout === 'crossover' ? routes[0].surfaces : tracks[layout]
+    for (const [i, s] of surfaces.entries()) {
       world.createCollider(
         R.ColliderDesc.trimesh(
           s.vertices,
@@ -184,6 +186,7 @@ export class Mechanisms {
       c.parent()!.setTranslation({ x: targets[i].x, y: targetHeight / 2, z: targets[i].z }, true),
     )
     this.resetBank = this.stage = 0
+    this.route = undefined
     this.last.clear()
     this.recent = '—'
   }
@@ -228,24 +231,49 @@ export class Mechanisms {
     if (!ball.isEnabled() || this.layout === 'devices') return events
     const q = ball.translation()
     if (this.layout === 'crossover') {
-      if (Math.abs(q.x - mouth) < mouthHalf) {
-        if (p.z >= start && q.z < start) this.stage = 1
-        if (p.z < start && q.z >= start && this.stage) {
-          this.record('Rollback', events)
-          this.stage = 0
+      for (const route of routes) {
+        if (
+          !this.route &&
+          p.z >= route.start &&
+          q.z < route.start &&
+          Math.abs(q.x - route.mouth) < route.mouthHalf
+        ) {
+          this.route = route
+          this.stage = 1
+        }
+        if (crossesSpan(route.bridge, q.x, q.z) && !crossesSpan(route.bridge, p.x, p.z)) {
+          if (!this.route && q.y < lowerLimit) this.record(route.under, events)
+          else if (this.route === route && this.stage === 1 && q.y >= lowerLimit) {
+            this.stage = 2
+            this.record(route.over, events)
+          }
         }
       }
-      if (inSpan(q.x, q.z) && !inSpan(p.x, p.z)) {
-        if (q.y < lowerLimit) this.record('Underpass', events)
-        else if (this.stage === 1) {
-          this.stage = 2
-          this.record('Overpass', events)
-        }
-      }
-      if (this.stage === 2 && p.z < end && q.z >= end && Math.abs(q.x - feed) < 0.024) {
+      const route = this.route
+      if (
+        route &&
+        p.z < route.start &&
+        q.z >= route.start &&
+        Math.abs(q.x - route.mouth) < route.mouthHalf
+      ) {
+        this.record(route.rollback, events)
+        this.route = undefined
         this.stage = 0
+      } else if (
+        route &&
+        this.stage === 2 &&
+        p.z < route.end &&
+        q.z >= route.end &&
+        Math.abs(q.x - route.feed) < 0.024
+      ) {
         this.loops++
-        this.record('Ramp return', events)
+        this.record(route.returned, events)
+        this.route = undefined
+        this.stage = 0
+      }
+      if (route && q.z > route.start + 0.05) {
+        this.route = undefined
+        this.stage = 0
       }
       return events
     }
@@ -292,6 +320,7 @@ export class Mechanisms {
       travel: [...this.travel],
       lit: [...this.last].filter(([, tick]) => this.tick - tick < 45).map(([name]) => name),
       recent: this.recent,
+      rightRamp: this.route === routes[1],
       loops: this.loops,
     }
   }

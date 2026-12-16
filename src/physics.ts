@@ -1,4 +1,4 @@
-import { nearBase, brake, feed, end } from './crossover.ts'
+import { nearBase, routes, type CrossoverRoute } from './crossover.ts'
 import { underTrack, nearRamp, wireOffset } from './ramp.ts'
 import { tiles, insideWell } from './devices.ts'
 import { Mechanisms } from './mechanisms.ts'
@@ -53,6 +53,7 @@ export class Machine {
   returning = 0
   drains = 0
   private magnetUntil = 0
+  private magnetRoute?: CrossoverRoute
   ticks = 0
   impact = 0
   private previousSpeed = zero
@@ -74,6 +75,21 @@ export class Machine {
       ),
     )
     w.createCollider(R.ColliderDesc.cuboid(0.28, 0.005, 0.55).setTranslation(0, glass + 0.005, 0))
+    // Register the nearer bridge before the cabinet. This order keeps the
+    // shared solver's left-route delivery within its existing timing limits.
+    if (layout === 'crossover') {
+      for (const [i, { vertices, indices }] of routes[1].surfaces.entries()) {
+        w.createCollider(
+          R.ColliderDesc.trimesh(
+            vertices,
+            indices,
+            i === 0 ? R.TriMeshFlags.FIX_INTERNAL_EDGES : undefined,
+          )
+            .setFriction(i === 0 ? 0.24 : 0.01)
+            .setRestitution(0.08),
+        )
+      }
+    }
     const wallMap = new Map<Wall, R.Collider>()
     for (const wall of wallsFor(layout)) {
       const p = wallPose(wall)
@@ -85,9 +101,9 @@ export class Machine {
           .setRestitution(0.34),
       )
       wallMap.set(wall, c)
-      // A damped guide absorbs the faster downhill feed before the left bat.
+      // A damped guide absorbs the faster downhill feed before the bat.
       // A live rubber here bounces the ball across to the opposite flipper.
-      if (layout === 'crossover' && wall === returnGuides[0]) c.setRestitution(0.25)
+      if (layout === 'crossover' && returnGuides.includes(wall)) c.setRestitution(0.25)
       else if (wall.rubber) this.rubbers.push(c)
     }
     for (const [x, z] of dividerTips) {
@@ -208,6 +224,7 @@ export class Machine {
   place(x: number, z: number, vx = 0, vz = 0) {
     this.mechanisms.reset((this.settings.slope * Math.PI) / 180)
     this.magnetUntil = 0
+    this.magnetRoute = undefined
     // Clear both values before Rapier takes the first step of the next shot.
     this.setDamping()
     this.returning = 0
@@ -267,14 +284,18 @@ export class Machine {
   // Slow a ramp return evenly, without changing its direction, so it reaches the
   // left bat at about the speed of an inlane feed.
   private updateBrake(b: R.Vector, events: string[]) {
-    if (events.includes('Ramp return')) this.magnetUntil = this.ticks + brake.pulse
-    const lane = Math.abs(b.x - feed) < brake.lane
-    const damping =
-      lane && b.z > brake.top && b.z < end && b.y > radius + 0.001
-        ? brake.descent
-        : lane && b.z >= end && this.ticks < this.magnetUntil
-          ? brake.magnet
-          : undefined
+    let damping: number | undefined
+    for (const route of routes) {
+      const { brake, feed, end } = route
+      if (events.includes(route.returned)) {
+        this.magnetUntil = this.ticks + brake.pulse
+        this.magnetRoute = route
+      }
+      if (Math.abs(b.x - feed) >= brake.lane) continue
+      if (b.z > brake.top && b.z < end && b.y > radius + 0.001) damping = brake.descent
+      else if (b.z >= end && this.magnetRoute === route && this.ticks < this.magnetUntil)
+        damping = brake.magnet
+    }
     this.setDamping(damping)
   }
 
@@ -307,6 +328,7 @@ export class Machine {
       ...this.mechanisms.frame(),
       tick: this.ticks,
       magnetActive: this.ticks < this.magnetUntil,
+      magnetFeed: this.magnetRoute?.feed,
       position: this.ball.translation(),
       rotation: this.ball.rotation(),
       speed: Math.hypot(v.x, v.y, v.z),
