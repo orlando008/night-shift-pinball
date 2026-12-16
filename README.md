@@ -60,7 +60,7 @@ two-second hold for the cradle test.
 | Right feed | 166–177 | 50 ms |
 | Right clean follow-up | 452–460 | 38 ms |
 
-At 1× the clean-shot return gives about 1.14 s on the left and 0.90 s on the
+At 1× the clean-shot return gives about 1.12 s on the left and 0.90 s on the
 right from the exit switch to the start of the follow-up window. The right
 shot still asks for more precise timing. Browser and keyboard latency can
 affect how the same simulation feels during play.
